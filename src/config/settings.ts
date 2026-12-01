@@ -32,6 +32,16 @@ export const settingsSchema = z.strictObject({
     .refine((hours) => Number.isFinite(hours * 3600_000), "must produce a finite duration")
     .default(168),
   SESSION_IDLE_MINUTES: positive.default(20),
+  // Topic icons by session state; false leaves icons alone. Each must be one
+  // of Telegram's forum topic icons (getForumTopicIconStickers).
+  TOPIC_ICONS: z.union([z.literal(false), z.strictObject({
+    working: text.default("🛠"),
+    waiting: text.default("❗️"),
+    done: text.default("✅"),
+    closed: text.default("📁"),
+  })]).default({ working: "🛠", waiting: "❗️", done: "✅", closed: "📁" }),
+  // Silence after which a topic's icon turns to `closed`.
+  TOPIC_CLOSED_AFTER_HOURS: positive.default(48),
   PERMISSION_TIMEOUT_MINUTES: positive.default(10),
   INBOX_PATH: text.default("./data/inbox"),
   // Launches queued by other programs on this machine (`npm run launch`).
