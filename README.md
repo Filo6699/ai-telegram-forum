@@ -428,7 +428,8 @@ attachments on disk. Claude and Codex sessions remain resumable from the termina
 A topic's icon shows where its session stands: 🛠 the agent is working, ❗️ it
 is waiting on you (a permission prompt, a question, or a message it sent with
 `needs_user`), ✅ it's done and reported back, 📁 nothing has happened for
-`TOPIC_CLOSED_AFTER_HOURS` (48 by default). The topic itself stays open. Pick
+`TOPIC_CLOSED_AFTER_HOURS` (48 by default). The topic itself stays open, and
+topics that predate this feature keep their icon until they're used again. Pick
 other icons under `TOPIC_ICONS` in `config.json`, or set it to `false` to leave
 icons alone. Only Telegram's fixed set of forum topic icons can be used; the bot
 logs the full list if one doesn't match. Each change also leaves a small

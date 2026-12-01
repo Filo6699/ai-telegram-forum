@@ -140,8 +140,9 @@ async function sweepOnce(busy: (threadId: number) => boolean | undefined): Promi
     const live = busy(t.thread_id);
     if (live) continue;
     if (t.last_activity < cutoff) {
-      // One at a time: a first run can have a long backlog of old topics.
-      if (t.icon !== "closed") await setPhase(t.thread_id, "closed");
+      // Only topics this bot has already given an icon: a backlog from before
+      // icons existed would mean hundreds of edits, each a service message.
+      if (t.icon && t.icon !== "closed") await setPhase(t.thread_id, "closed");
     } else if (t.icon === "working" && live === undefined && !states.get(t.thread_id)?.phase) {
       // Left over from before a restart: no session is running it any more.
       await setPhase(t.thread_id, "idle");

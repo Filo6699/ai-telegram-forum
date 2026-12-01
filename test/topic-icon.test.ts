@@ -48,3 +48,18 @@ test("a background task keeps the working icon until it winds down", async () =>
   await setPhase(8, "idle");
   assert.deepEqual(edits, ["✅"]);
 });
+
+test("silence closes topics the bot has iconed, never an untouched backlog", async () => {
+  const now = Date.now();
+  Date.now = () => now - 3 * 24 * 3600_000;
+  createTopic({ threadId: 9, cwd: process.cwd(), title: "old, never iconed" });
+  createTopic({ threadId: 10, cwd: process.cwd(), title: "old, done" });
+  Date.now = () => now;
+  setIcon(10, "done");
+  edits.length = 0;
+  startTopicIcons(api as any, () => undefined);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(getTopic(9)?.icon, null);
+  assert.equal(getTopic(10)?.icon, "closed");
+  assert.deepEqual(edits, ["📁"]);
+});
