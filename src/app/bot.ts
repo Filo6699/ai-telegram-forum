@@ -1025,6 +1025,13 @@ bot.on("message", (ctx, next) => {
   topicQueues.set(key, run);
 });
 
+// Every status mark is a rename, and every rename leaves a "renamed the topic"
+// line that becomes the topic's preview. Take the bot's own back out.
+bot.on("message:forum_topic_edited", async (ctx, next) => {
+  if (ctx.chat.id !== cfg.chatId || ctx.from?.id !== ctx.me.id) return next();
+  await ctx.deleteMessage().catch((err) => console.warn("[topic] deleting rename line failed:", String(err)));
+});
+
 /** Allowed-user gate + right-forum check, shared by every message handler. */
 const mine = (ctx: any): boolean =>
   cfg.allowedUserIds.includes(ctx.from?.id as number) && ctx.chat.id === cfg.chatId;
