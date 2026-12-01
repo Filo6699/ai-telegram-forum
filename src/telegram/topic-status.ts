@@ -1,4 +1,4 @@
-import { GrammyError, type Api } from "grammy";
+import { GrammyError, HttpError, type Api } from "grammy";
 import { cfg } from "../config/env.ts";
 import { getTopic, listTopics, setMood, setTitle } from "../storage/db.ts";
 
@@ -118,11 +118,16 @@ function name(title: string, mood: TopicMood | null): string {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms).unref());
 
-/** Rename, treating an unchanged name as done and waiting out flood control. */
+/** Rename, treating an unchanged name as done and waiting out flood control and network blips. */
 async function rename(botApi: Api, threadId: number, value: string, attempt = 0): Promise<void> {
   try {
     await botApi.editForumTopic(cfg.chatId, threadId, { name: value });
   } catch (err) {
+    if (err instanceof HttpError && attempt < 3) {
+      // The network blinked; a missed rename would leave the mark stale until the next change.
+      await sleep(5_000);
+      return rename(botApi, threadId, value, attempt + 1);
+    }
     if (!(err instanceof GrammyError)) throw err;
     if (err.description.toUpperCase().includes("TOPIC_NOT_MODIFIED")) return;
     if (err.error_code !== 429 || attempt >= 3) throw err;
