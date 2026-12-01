@@ -49,17 +49,21 @@ test("a background task keeps the working icon until it winds down", async () =>
   assert.deepEqual(edits, ["✅"]);
 });
 
-test("silence closes topics the bot has iconed, never an untouched backlog", async () => {
+test("silence closes iconed topics, and only the most recent untouched ones get a first icon", async () => {
   const now = Date.now();
   Date.now = () => now - 3 * 24 * 3600_000;
   createTopic({ threadId: 9, cwd: process.cwd(), title: "old, never iconed" });
   createTopic({ threadId: 10, cwd: process.cwd(), title: "old, done" });
+  Date.now = () => now - 30 * 24 * 3600_000;
+  for (let id = 100; id < 160; id++) createTopic({ threadId: id, cwd: process.cwd(), title: "ancient" });
   Date.now = () => now;
   setIcon(10, "done");
   edits.length = 0;
   startTopicIcons(api as any, () => undefined);
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.equal(getTopic(9)?.icon, null);
+  for (let i = 0; i < 100 && getTopic(10)?.icon !== "closed"; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal(getTopic(9)?.icon, "closed");
   assert.equal(getTopic(10)?.icon, "closed");
-  assert.deepEqual(edits, ["📁"]);
+  assert.equal(getTopic(159)?.icon, null, "past the 50 most recent, a backlog is left alone");
 });

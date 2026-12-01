@@ -21,6 +21,9 @@ interface IconState {
 }
 
 const SWEEP_INTERVAL_MS = 5 * 60_000;
+/** Topics from before icons existed that still get one: the most recently active. */
+const BACKFILL_LIMIT = 50;
+const BACKFILL_GAP_MS = 2_000;
 
 let api: Api | null = null;
 let iconIds: Promise<Map<string, string>> | null = null;
@@ -136,13 +139,20 @@ async function sync(threadId: number): Promise<void> {
  */
 async function sweepOnce(busy: (threadId: number) => boolean | undefined): Promise<void> {
   const cutoff = Date.now() - cfg.topicClosedAfterMs;
-  for (const t of listTopics()) {
+  const topics = listTopics().sort((a, b) => b.last_activity - a.last_activity);
+  const recent = new Set(topics.slice(0, BACKFILL_LIMIT).map((t) => t.thread_id));
+  for (const t of topics) {
     const live = busy(t.thread_id);
-    if (live) continue;
-    if (t.last_activity < cutoff) {
-      // Only topics this bot has already given an icon: a backlog from before
-      // icons existed would mean hundreds of edits, each a service message.
-      if (t.icon && t.icon !== "closed") await setPhase(t.thread_id, "closed");
+    if (live || states.get(t.thread_id)?.phase === "working") continue;
+    const stale = t.last_activity < cutoff;
+    if (!t.icon) {
+      // From before icons existed: only the most recent few, and paced, since
+      // every edit is a service message and a long backlog would flood the chat.
+      if (!recent.has(t.thread_id) || states.get(t.thread_id)?.phase) continue;
+      await setPhase(t.thread_id, stale ? "closed" : "idle");
+      if (getTopic(t.thread_id)?.icon) await new Promise((resolve) => setTimeout(resolve, BACKFILL_GAP_MS).unref());
+    } else if (stale) {
+      if (t.icon !== "closed") await setPhase(t.thread_id, "closed");
     } else if (t.icon === "working" && live === undefined && !states.get(t.thread_id)?.phase) {
       // Left over from before a restart: no session is running it any more.
       await setPhase(t.thread_id, "idle");
@@ -158,7 +168,14 @@ export function startTopicIcons(botApi: Api, busy: (threadId: number) => boolean
   if (!cfg.topicIcons) return;
   api = botApi;
   void loadIconIds().catch((err) => console.warn("[icon] loading topic icons failed:", String(err)));
-  const sweep = () => sweepOnce(busy).catch((err) => console.warn("[icon] sweep failed:", String(err)));
+  let sweeping = false;
+  // A paced backfill can outlast the interval; never run two at once.
+  const sweep = async () => {
+    if (sweeping) return;
+    sweeping = true;
+    await sweepOnce(busy).catch((err) => console.warn("[icon] sweep failed:", String(err)));
+    sweeping = false;
+  };
   void sweep();
   setInterval(sweep, SWEEP_INTERVAL_MS).unref();
 }
