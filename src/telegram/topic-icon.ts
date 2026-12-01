@@ -23,7 +23,8 @@ interface IconState {
 const SWEEP_INTERVAL_MS = 5 * 60_000;
 /** Topics from before icons existed that still get one: the most recently active. */
 const BACKFILL_LIMIT = 50;
-const BACKFILL_GAP_MS = 2_000;
+// Telegram throttles edits in a group to roughly 20 a minute.
+const BACKFILL_GAP_MS = 3_500;
 
 let api: Api | null = null;
 let iconIds: Promise<Map<string, string>> | null = null;
@@ -110,11 +111,13 @@ function apply(threadId: number): Promise<void> {
   return next;
 }
 
-async function sync(threadId: number): Promise<void> {
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms).unref());
+
+async function sync(threadId: number, attempt = 0): Promise<void> {
   const s = states.get(threadId);
   const mood = s && moodOf(s);
   const topic = getTopic(threadId);
-  // Every icon change leaves a service line in the topic, so never repeat one.
+  // Every edit counts against the chat's flood limit, so never repeat one.
   if (!mood || !topic || topic.icon === mood || !api || !cfg.topicIcons) return;
   try {
     const id = (await loadIconIds()).get(bare(cfg.topicIcons[mood]));
@@ -126,6 +129,10 @@ async function sync(threadId: number): Promise<void> {
     // Already showing it, or the topic is gone: either way there's nothing to retry.
     if (d.includes("TOPIC_NOT_MODIFIED") || d.includes("TOPIC_ID_INVALID") || d.includes("TOPIC_DELETED")) {
       setIcon(threadId, mood);
+    } else if (err instanceof GrammyError && err.error_code === 429 && attempt < 3) {
+      // Flood control: wait it out, then set whatever the topic needs by then.
+      await sleep((err.parameters.retry_after ?? 30) * 1000);
+      await sync(threadId, attempt + 1);
     } else {
       console.warn(`[icon] setting ${mood} on topic ${threadId} failed:`, String(err));
     }
@@ -150,7 +157,7 @@ async function sweepOnce(busy: (threadId: number) => boolean | undefined): Promi
       // every edit is a service message and a long backlog would flood the chat.
       if (!recent.has(t.thread_id) || states.get(t.thread_id)?.phase) continue;
       await setPhase(t.thread_id, stale ? "closed" : "idle");
-      if (getTopic(t.thread_id)?.icon) await new Promise((resolve) => setTimeout(resolve, BACKFILL_GAP_MS).unref());
+      if (getTopic(t.thread_id)?.icon) await sleep(BACKFILL_GAP_MS);
     } else if (stale) {
       if (t.icon !== "closed") await setPhase(t.thread_id, "closed");
     } else if (t.icon === "working" && live === undefined && !states.get(t.thread_id)?.phase) {

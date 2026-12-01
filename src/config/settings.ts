@@ -35,11 +35,11 @@ export const settingsSchema = z.strictObject({
   // Topic icons by session state; false leaves icons alone. Each must be one
   // of Telegram's forum topic icons (getForumTopicIconStickers).
   TOPIC_ICONS: z.union([z.literal(false), z.strictObject({
-    working: text.default("🛠"),
+    working: text.default("⚡️"),
     waiting: text.default("❗️"),
     done: text.default("✅"),
     closed: text.default("📁"),
-  })]).default({ working: "🛠", waiting: "❗️", done: "✅", closed: "📁" }),
+  })]).default({ working: "⚡️", waiting: "❗️", done: "✅", closed: "📁" }),
   // Silence after which a topic's icon turns to `closed`.
   TOPIC_CLOSED_AFTER_HOURS: positive.default(48),
   PERMISSION_TIMEOUT_MINUTES: positive.default(10),

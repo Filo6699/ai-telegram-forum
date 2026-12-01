@@ -52,7 +52,7 @@
   "SESSION_IDLE_MINUTES": 20,
   "DELETE_AFTER_HOURS": 168,
   "TOPIC_ICONS": {
-    "working": "🛠",
+    "working": "⚡️",
     "waiting": "❗️",
     "done": "✅",
     "closed": "📁"
