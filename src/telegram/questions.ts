@@ -33,7 +33,7 @@ function chunks(text: string): string[] {
 
 /** Presentation and durable reply bindings; protocol decisions belong to the provider. */
 export class TelegramQuestions {
-  constructor(private api: Api, private chatId: number, private threadId: number) {}
+  constructor(private api: Api, private chatId: number, readonly threadId: number) {}
 
   find(messageId: number): QuestionPrompt | undefined {
     return getQuestionPrompt(this.chatId, this.threadId, messageId);

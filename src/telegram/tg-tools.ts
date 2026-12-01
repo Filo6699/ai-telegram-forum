@@ -44,6 +44,11 @@ way to say anything — if you never call it, they see nothing.
   Set it only when the person's attention is needed right now: the final answer
   they are waiting for, a question you're blocked on, a warning. Leave it off
   for interim findings, side results and anything that can wait until they look.
+- Set \`needs_user: true\` when you can't go on without them: a question, a
+  choice, a decision only they can make. A report on finished work is
+  \`false\`, even when it ends with an offer like "deploy?" — unless they've
+  made clear they want to decide that step themselves. A mark on the topic's
+  name shows them which topics are waiting on them.
 - One call = one finished message. Batch related
   thoughts into a single call instead of firing several in a row.
 - You can attach local files with the \`files\` argument — screenshots, images,
@@ -73,6 +78,8 @@ export interface TgSendArgs {
   files?: string[];
   /** Push-notify the user. Unset means a silent message. */
   notify?: boolean;
+  /** The agent can't continue until the user answers. */
+  needs_user?: boolean;
 }
 
 const text = (s: string) => ({ content: [{ type: "text" as const, text: s }] });
@@ -82,6 +89,9 @@ const failure = (s: string, delivered = false) => ({
   _meta: { delivered },
 });
 export type TgSendResult = ReturnType<typeof text> | ReturnType<typeof failure>;
+
+export const TG_NEEDS_USER_DESCRIPTION =
+  "Can you continue without the user? true = you are blocked on their answer: a question, a choice, a decision only they can make. false (default) = a report or update, including finished work that merely offers a next step like deploying, unless they made clear they want to decide that step.";
 
 export const TG_ATTACHMENT_FAILURE_GUIDANCE =
   "Tell the user immediately that the attachment(s) could not be sent. " +
@@ -151,12 +161,19 @@ export async function runTgSend(
  * `cwd` is the session's working directory — what a relative attachment path
  * is relative to.
  */
-export function createTgChannel(out: TopicRenderer, cwd: string): TgChannel {
+export function createTgChannel(
+  out: TopicRenderer,
+  cwd: string,
+  onDelivered?: (args: TgSendArgs) => void,
+): TgChannel {
   let sent = 0;
 
   const send = async (args: TgSendArgs): Promise<TgSendResult> => {
     const result = await runTgSend(out, cwd, args);
-    if (tgSendDelivered(result)) sent++;
+    if (tgSendDelivered(result)) {
+      sent++;
+      onDelivered?.(args);
+    }
     return result;
   };
 
@@ -186,6 +203,7 @@ export function createTgChannel(out: TopicRenderer, cwd: string): TgChannel {
             .describe(
               "Does the user need to look at this urgently? true = push notification with sound. Default false = silent delivery. Use true only for the final answer they are waiting for, a blocking question or an important warning.",
             ),
+          needs_user: z.boolean().optional().describe(TG_NEEDS_USER_DESCRIPTION),
         },
         async (args) => {
           return send(args);

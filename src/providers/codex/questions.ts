@@ -1,6 +1,7 @@
 import type { AgentInput } from "../../sessions/types.ts";
 import type { QuestionPrompt } from "../../storage/db.ts";
 import { TelegramQuestions, type QuestionContext, type UserQuestion } from "../../telegram/questions.ts";
+import { markAsked, promptClosed, promptOpened } from "../../telegram/topic-status.ts";
 import type { AppServerRequest, RequestId } from "./app-server-client.ts";
 
 interface PendingRequest {
@@ -36,6 +37,8 @@ export class CodexQuestions {
       await this.prompts.ask({ sessionId, turnId, itemId: item.id, kind: "async" },
         item.questions.map((q, i) => ({ id: String(i), text: q.title, options: q.options ?? undefined })),
         () => this.generation === generation);
+      // Asynchronous: the turn goes on, but the answer is still the user's to give.
+      if (this.generation === generation) markAsked(this.prompts.threadId);
     } finally {
       this.publishing.delete(key);
     }
@@ -58,6 +61,7 @@ export class CodexQuestions {
       timer: setTimeout(() => { void this.finish(group, "⏳ Closed without an answer (timed out)."); }, this.timeoutMs),
     };
     this.pending.set(request.id, group);
+    promptOpened(this.prompts.threadId);
     if (!questions.length) {
       void this.finish(group, "Closed without an answer.");
       return;
@@ -133,6 +137,7 @@ export class CodexQuestions {
     if (group.done) return true;
     group.done = true;
     this.pending.delete(group.request.id);
+    promptClosed(this.prompts.threadId);
     clearTimeout(group.timer);
     const reply = respond ? group.request.respond({ answers: group.answers }).then(() => true).catch((err) => {
       console.warn("[codex] settling input request failed:", String(err));

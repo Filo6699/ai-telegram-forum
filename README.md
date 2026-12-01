@@ -425,6 +425,16 @@ topic deletion. When enabled, deletion removes
 the Telegram topic and its database entry, but keeps agent transcripts and
 attachments on disk. Claude and Codex sessions remain resumable from the terminal.
 
+A mark in front of a topic's name shows where its session stands: 🧠 the agent
+is working, ❗️ it is waiting on you (a permission prompt, a question, or a
+message it sent with `needs_user`), ✅ it's done and reported back, 📁 nothing
+has happened for `TOPIC_CLOSED_AFTER_HOURS` (48 by default). The topic itself
+stays open. Of the topics that predate this feature, only the 50 most recently
+active get a mark; the rest keep their name until they're used again. Pick
+other marks under `TOPIC_MARKS` in `config.json`, or set it to `false` to leave
+names alone. Every rename shows up as a service line in the topic, and Telegram
+rate-limits them, so the bot never repeats one and paces the backfill.
+
 Bot state and attachments are stored under `data/` by default. Claude and Codex
 keep their native session history; OpenRouter history defaults to
 `data/openrouter-sessions/`.

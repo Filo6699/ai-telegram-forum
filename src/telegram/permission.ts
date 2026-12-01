@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { InlineKeyboard, type Bot } from "grammy";
 import { cfg } from "../config/env.ts";
 import { TG_SEND_TOOL } from "./tg-tools.ts";
+import { promptClosed, promptOpened } from "./topic-status.ts";
 
 export type Decision = "allow" | "deny";
 
@@ -94,6 +95,7 @@ export function askPermission(
             cfg.permissionTimeoutMs,
           );
           pending.set(id, { threadId, messageId: sent.message_id, tool, timer });
+          promptOpened(threadId);
         },
         (err) => {
           // Couldn't even ask — denying is the safe answer.
@@ -148,6 +150,7 @@ function settle(id: string, decision: Decision, note: string): void {
   if (p) clearTimeout(p.timer);
   resolve?.(decision);
   if (!p) return;
+  promptClosed(p.threadId);
   const label = decision === "allow" ? "✅ allowed" : "❌ denied";
   void editOutcome(p, `${label}${note ? ` (${note})` : ""}`);
 }

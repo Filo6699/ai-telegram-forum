@@ -10,6 +10,7 @@ import type { ServiceTier } from "../config/service-tier.ts";
 import type { Provider } from "../config/provider.ts";
 import type { OpenRouterSettings } from "../config/openrouter-settings.ts";
 import type { ModelSettings } from "../config/presets.ts";
+import type { TopicMood } from "../telegram/topic-status.ts";
 import { DEFAULT_CAPACITY_RETRY_MINUTES } from "../sessions/capacity-retry.ts";
 
 export type TopicStatus = "active" | "closed";
@@ -34,6 +35,8 @@ export interface Topic {
   /** Full OpenRouter preset/model settings; absent for other providers. */
   openrouter_settings: OpenRouterSettings | null;
   status: TopicStatus;
+  /** The mark last put in front of the topic's name; null = never set. */
+  mood: TopicMood | null;
   last_activity: number;
   created_at: number;
   turns: number;
@@ -120,6 +123,7 @@ for (const col of [
   "cum_in INTEGER",
   "cum_out INTEGER",
   "cum_cost REAL",
+  "mood TEXT",
 ]) {
   try {
     db.exec(`ALTER TABLE topics ADD COLUMN ${col}`);
@@ -159,6 +163,7 @@ const stmts = {
   ),
   setStatus: db.prepare("UPDATE topics SET status = ? WHERE thread_id = ?"),
   setTitle: db.prepare("UPDATE topics SET title = ? WHERE thread_id = ?"),
+  setMood: db.prepare("UPDATE topics SET mood = ? WHERE thread_id = ?"),
   del: db.prepare("DELETE FROM topics WHERE thread_id = ?"),
   stale: db.prepare("SELECT * FROM topics WHERE last_activity < ?"),
   addUsage: db.prepare(
@@ -345,6 +350,10 @@ export function setTitle(threadId: number, title: string): void {
   stmts.setTitle.run(title, threadId);
 }
 
+export function setMood(threadId: number, mood: TopicMood): void {
+  stmts.setMood.run(mood, threadId);
+}
+
 export function deleteTopic(threadId: number): void {
   db.prepare("DELETE FROM question_prompts WHERE thread_id = ?").run(threadId);
   stmts.del.run(threadId);
@@ -450,6 +459,10 @@ export function totals(): Totals {
 export function codexUsageTopics(): Topic[] {
   return (db.prepare("SELECT * FROM topics WHERE provider = 'codex' AND session_id IS NOT NULL")
     .all() as any[]).map(decodeTopic);
+}
+
+export function listTopics(): Topic[] {
+  return (db.prepare("SELECT * FROM topics").all() as any[]).map(decodeTopic);
 }
 
 /** Topics idle past `deleteAfterMs`, whatever their status. */
