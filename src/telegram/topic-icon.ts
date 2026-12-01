@@ -130,8 +130,9 @@ async function sync(threadId: number, attempt = 0): Promise<void> {
     if (d.includes("TOPIC_NOT_MODIFIED") || d.includes("TOPIC_ID_INVALID") || d.includes("TOPIC_DELETED")) {
       setIcon(threadId, mood);
     } else if (err instanceof GrammyError && err.error_code === 429 && attempt < 3) {
-      // Flood control: wait it out, then set whatever the topic needs by then.
-      await sleep((err.parameters.retry_after ?? 30) * 1000);
+      // Flood control: back off a full minute (longer if Telegram asks), then
+      // set whatever the topic needs by then.
+      await sleep(Math.max(err.parameters.retry_after ?? 0, 60) * 1000);
       await sync(threadId, attempt + 1);
     } else {
       console.warn(`[icon] setting ${mood} on topic ${threadId} failed:`, String(err));

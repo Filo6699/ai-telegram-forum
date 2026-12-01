@@ -425,7 +425,7 @@ topic deletion. When enabled, deletion removes
 the Telegram topic and its database entry, but keeps agent transcripts and
 attachments on disk. Claude and Codex sessions remain resumable from the terminal.
 
-A topic's icon shows where its session stands: ⚡️ the agent is working, ❗️ it
+A topic's icon shows where its session stands: 🧠 the agent is working, ❗️ it
 is waiting on you (a permission prompt, a question, or a message it sent with
 `needs_user`), ✅ it's done and reported back, 📁 nothing has happened for
 `TOPIC_CLOSED_AFTER_HOURS` (48 by default). The topic itself stays open, and

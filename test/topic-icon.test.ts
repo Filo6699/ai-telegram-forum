@@ -5,7 +5,7 @@ import {
   markAsked, markHeard, promptClosed, promptOpened, setPhase, startTopicIcons,
 } from "../src/telegram/topic-icon.ts";
 
-const icons = ["⚡️", "❗️", "✅", "📁"];
+const icons = ["🧠", "❗️", "✅", "📁"];
 const edits: string[] = [];
 const api = {
   async getForumTopicIconStickers() {
@@ -24,7 +24,7 @@ test("a topic's icon follows its session and the user's open debts", async () =>
   await setPhase(7, "working");
   markAsked(7);
   await setPhase(7, "idle");
-  assert.deepEqual(edits, ["⚡", "❗"], "an open question outlasts the turn");
+  assert.deepEqual(edits, ["🧠", "❗"], "an open question outlasts the turn");
 
   markHeard(7);
   await setPhase(7, "working");
@@ -33,7 +33,7 @@ test("a topic's icon follows its session and the user's open debts", async () =>
   promptClosed(7);
   await setPhase(7, "idle");
   // Edits read the state when they run, so a change superseded meanwhile is skipped.
-  assert.deepEqual(edits.slice(2), ["⚡", "❗", "✅"]);
+  assert.deepEqual(edits.slice(2), ["🧠", "❗", "✅"]);
 
   await setPhase(7, "idle");
   assert.equal(edits.length, 5, "an unchanged icon is never set twice");
