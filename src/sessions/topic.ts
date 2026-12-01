@@ -42,7 +42,6 @@ import { clearPermissions, denyPending } from "../telegram/permission.ts";
 import { TopicRenderer } from "../telegram/render.ts";
 import { TurnStatus } from "../telegram/status.ts";
 import { createTgChannel } from "../telegram/tg-tools.ts";
-import { markAsked, markHeard, setPhase } from "../telegram/topic-icon.ts";
 import { replyContext } from "../telegram/reply.ts";
 import { CapacityRecovery } from "../telegram/capacity.ts";
 import { QuotaRecovery } from "../telegram/quota.ts";
@@ -136,9 +135,7 @@ export class TopicSession {
       },
       () => this.modelId ?? defaultModel(this.provider),
     );
-    const channel = createTgChannel(this.out, cwd, (args) => {
-      if (args.needs_user) markAsked(threadId);
-    });
+    const channel = createTgChannel(this.out, cwd);
     this.agent = createAgentSession({
       bot,
       threadId,
@@ -177,10 +174,7 @@ export class TopicSession {
           this.status?.phase(null);
         },
         backgroundTasks: (count) => {
-          if (!count && !this.turnActive) {
-            void this.settleWaiting(true);
-            void setPhase(this.threadId, "idle");
-          }
+          if (!count && !this.turnActive) void this.settleWaiting(true);
         },
         recoverCapacity: (failure, retries, canRetry) => this.closed ? Promise.resolve(false) : this.capacity.recover(
           failure, retries, canRetry && this.turnInputVersion === this.inputVersion,
@@ -288,7 +282,6 @@ export class TopicSession {
    */
   async send(content: AgentInput): Promise<void> {
     touch(this.threadId);
-    markHeard(this.threadId);
     this.armIdleTimer();
     if (content.replyTo && await this.agent.answerQuestion?.(content.replyTo.messageId, content)) {
       if (this.capacity.pending || this.quota.pending) {
@@ -411,13 +404,6 @@ export class TopicSession {
     clearPermissions(this.threadId);
     this.agent.close();
     void this.settleWaiting(false);
-    void setPhase(this.threadId, "idle");
-  }
-
-  /** Work is in flight that no amount of silence should be read as abandonment. */
-  get busy(): boolean {
-    return this.turnActive || this.sideTurns > 0 || (this.agent.backgroundTasks ?? 0) > 0
-      || this.capacity.pending || this.quota.pending;
   }
 
   /**
@@ -455,7 +441,6 @@ export class TopicSession {
   private async beginTurn(selfStarted = false): Promise<void> {
     if (this.turnActive) return;
     this.turnActive = true;
-    void setPhase(this.threadId, "working");
     // A turn the CLI starts on its own carries on the work behind the waiting
     // line; anything else gets a line of its own and closes the old one.
     const resumed = selfStarted ? this.waiting?.status ?? null : null;
@@ -577,7 +562,6 @@ export class TopicSession {
     // Subagents or shells are still running and will report back in a turn
     // of their own: the work isn't done, whatever this turn says.
     const waiting = marker === "✅" && !this.closed && (this.agent.backgroundTasks ?? 0) > 0;
-    void setPhase(this.threadId, waiting ? "background" : "idle");
     await status?.finish(summary(waiting ? WAITING : marker));
     if (waiting && status) {
       this.waiting = { status, settled: summary(marker) };

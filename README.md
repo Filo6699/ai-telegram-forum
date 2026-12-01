@@ -425,17 +425,6 @@ topic deletion. When enabled, deletion removes
 the Telegram topic and its database entry, but keeps agent transcripts and
 attachments on disk. Claude and Codex sessions remain resumable from the terminal.
 
-A topic's icon shows where its session stands: 🧠 the agent is working, ❗️ it
-is waiting on you (a permission prompt, a question, or a message it sent with
-`needs_user`), ✅ it's done and reported back, 📁 nothing has happened for
-`TOPIC_CLOSED_AFTER_HOURS` (48 by default). The topic itself stays open, and
-of the topics that predate this feature, only the 50 most recently active get
-an icon; the rest keep theirs until they're used again. Pick
-other icons under `TOPIC_ICONS` in `config.json`, or set it to `false` to leave
-icons alone. Only Telegram's fixed set of forum topic icons can be used; the bot
-logs the full list if one doesn't match. Telegram rate-limits these edits, so
-the bot paces them.
-
 Bot state and attachments are stored under `data/` by default. Claude and Codex
 keep their native session history; OpenRouter history defaults to
 `data/openrouter-sessions/`.

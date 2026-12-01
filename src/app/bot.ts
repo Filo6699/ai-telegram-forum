@@ -71,7 +71,6 @@ import {
   type Provider,
 } from "../config/provider.ts";
 import { startSweep } from "./sweep.ts";
-import { startTopicIcons } from "../telegram/topic-icon.ts";
 import { startLaunchQueue } from "./launch-queue.ts";
 import type { ResolvedLaunch } from "../sessions/launch-request.ts";
 import {
@@ -1240,7 +1239,6 @@ async function main() {
   });
   registerPermissionButtons(bot);
   startSweep(bot);
-  startTopicIcons(bot.api, (threadId) => liveSession(threadId)?.busy);
   startLaunchQueue(launchQueued, async (text) => {
     await bot.api.sendMessage(cfg.chatId, text, { message_thread_id: cfg.launcherThreadId });
   });

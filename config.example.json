@@ -51,13 +51,6 @@
   "PERMISSION_TIMEOUT_MINUTES": 10,
   "SESSION_IDLE_MINUTES": 20,
   "DELETE_AFTER_HOURS": 168,
-  "TOPIC_ICONS": {
-    "working": "🧠",
-    "waiting": "❗️",
-    "done": "✅",
-    "closed": "📁"
-  },
-  "TOPIC_CLOSED_AFTER_HOURS": 48,
   "INBOX_PATH": "./data/inbox",
   "LAUNCH_QUEUE_PATH": "./data/launch-queue",
   "TRANSCRIPTION": {

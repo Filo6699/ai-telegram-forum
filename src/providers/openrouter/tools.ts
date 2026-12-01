@@ -4,7 +4,7 @@ import { dirname, isAbsolute, resolve } from "node:path";
 import type { Bot } from "grammy";
 import { cfg } from "../../config/env.ts";
 import { authorizeTool } from "../../telegram/permission.ts";
-import { TG_NEEDS_USER_DESCRIPTION, TG_SEND_TOOL, tgSendDelivered, type TgChannel, type TgSendArgs } from "../../telegram/tg-tools.ts";
+import { TG_SEND_TOOL, tgSendDelivered, type TgChannel, type TgSendArgs } from "../../telegram/tg-tools.ts";
 import type { OpenRouterTool } from "./client.ts";
 
 const READ_TOOL = "Read";
@@ -130,7 +130,6 @@ export const OPENROUTER_TOOLS: OpenRouterTool[] = [
             description:
               "Does the user need to look at this urgently? true = push notification with sound. Default false = silent. Use true only for the final answer they are waiting for, a blocking question or an important warning.",
           },
-          needs_user: { type: "boolean", description: TG_NEEDS_USER_DESCRIPTION },
         },
         additionalProperties: false,
       },
