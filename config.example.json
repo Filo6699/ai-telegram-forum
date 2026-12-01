@@ -54,7 +54,7 @@
   "TOPIC_MARKS": {
     "working": "🧠",
     "waiting": "❗️",
-    "done": "✅",
+    "done": "",
     "closed": "📁"
   },
   "TOPIC_CLOSED_AFTER_HOURS": 48,

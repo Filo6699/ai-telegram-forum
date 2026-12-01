@@ -29,6 +29,13 @@ const BACKFILL_GAP_MS = 3_500;
 const MAX_NAME = 128;
 
 let api: Api | null = null;
+/**
+ * How long a mood must hold before the name follows. A background task that
+ * reports back opens and closes a turn within seconds; without the wait every
+ * report would be two renames, each a line in the topic.
+ */
+let settleMs = 10_000;
+const settling = new Map<number, { timer: ReturnType<typeof setTimeout>; done: Promise<void>; resolve: () => void }>();
 const states = new Map<number, MoodState>();
 const queues = new Map<number, Promise<void>>();
 
@@ -38,27 +45,31 @@ function state(threadId: number): MoodState {
   return s;
 }
 
-/** The order is the point: a pending button outranks everything, and two silent days outrank an old question. */
+/**
+ * The order is the point: a pending button outranks everything, and an
+ * unanswered question outranks whatever the agent gets on with meanwhile —
+ * the topic is waiting on the user until they write.
+ */
 function moodOf(s: MoodState): TopicMood | null {
   if (s.prompts > 0) return "waiting";
-  if (s.phase === "working") return "working";
   if (s.phase === "closed") return "closed";
   if (s.asked) return "waiting";
+  if (s.phase === "working") return "working";
   if (s.phase === "background") return "working";
   if (s.phase === "idle") return "done";
   return null;
 }
 
 /** The session started, finished, or is still busy with background tasks. */
-export function setPhase(threadId: number, phase: Phase): Promise<void> {
+export function setPhase(threadId: number, phase: Phase, delay = settleMs): Promise<void> {
   state(threadId).phase = phase;
-  return enqueue(threadId, () => sync(threadId));
+  return settle(threadId, delay);
 }
 
 /** A delivered message the agent marked as needing the user before it can go on. */
 export function markAsked(threadId: number): void {
   state(threadId).asked = true;
-  void enqueue(threadId, () => sync(threadId));
+  void settle(threadId);
 }
 
 /** The user wrote in the topic, so whatever was asked has been answered. */
@@ -66,19 +77,19 @@ export function markHeard(threadId: number): void {
   const s = states.get(threadId);
   if (!s?.asked) return;
   s.asked = false;
-  void enqueue(threadId, () => sync(threadId));
+  void settle(threadId);
 }
 
 /** A button prompt the agent is blocked on appeared; pair with `promptClosed`. */
 export function promptOpened(threadId: number): void {
   state(threadId).prompts++;
-  void enqueue(threadId, () => sync(threadId));
+  void settle(threadId);
 }
 
 export function promptClosed(threadId: number): void {
   const s = state(threadId);
   s.prompts = Math.max(0, s.prompts - 1);
-  void enqueue(threadId, () => sync(threadId));
+  void settle(threadId);
 }
 
 /**
@@ -99,7 +110,7 @@ export function retitle(botApi: Api, threadId: number, title: string): Promise<v
 
 /** The stored title stays bare; only Telegram sees the mark. */
 function name(title: string, mood: TopicMood | null): string {
-  const mark = mood && cfg.topicMarks ? `${cfg.topicMarks[mood]} ` : "";
+  const mark = mood && cfg.topicMarks?.[mood] ? `${cfg.topicMarks[mood]} ` : "";
   const room = MAX_NAME - [...mark].length;
   const chars = [...title];
   return mark + (chars.length > room ? chars.slice(0, room - 1).join("") + "…" : title);
@@ -119,6 +130,21 @@ async function rename(botApi: Api, threadId: number, value: string, attempt = 0)
     await sleep(Math.max(err.parameters.retry_after ?? 0, 60) * 1000);
     await rename(botApi, threadId, value, attempt + 1);
   }
+}
+
+/** Sync once the topic's mood has held for `delay`; resolves when that sync is done. */
+function settle(threadId: number, delay = settleMs): Promise<void> {
+  const prev = settling.get(threadId);
+  if (prev) clearTimeout(prev.timer);
+  let resolve = prev?.resolve;
+  const done = prev?.done ?? new Promise<void>((r) => (resolve = r));
+  const timer = setTimeout(() => {
+    settling.delete(threadId);
+    void enqueue(threadId, () => sync(threadId)).then(resolve);
+  }, delay);
+  timer.unref();
+  settling.set(threadId, { timer, done, resolve: resolve! });
+  return done;
 }
 
 /** Edits are serialized per topic so a slow one can't land after its successor. */
@@ -165,13 +191,13 @@ async function sweepOnce(busy: (threadId: number) => boolean | undefined): Promi
       // From before marks existed: only the most recent few, and paced, since
       // every rename is a service message and a long backlog would flood the chat.
       if (!recent.has(t.thread_id) || states.get(t.thread_id)?.phase) continue;
-      await setPhase(t.thread_id, stale ? "closed" : "idle");
+      await setPhase(t.thread_id, stale ? "closed" : "idle", 0);
       if (getTopic(t.thread_id)?.mood) await sleep(BACKFILL_GAP_MS);
     } else if (stale) {
-      if (t.mood !== "closed") await setPhase(t.thread_id, "closed");
+      if (t.mood !== "closed") await setPhase(t.thread_id, "closed", 0);
     } else if (t.mood === "working" && live === undefined && !states.get(t.thread_id)?.phase) {
       // Left over from before a restart: no session is running it any more.
-      await setPhase(t.thread_id, "idle");
+      await setPhase(t.thread_id, "idle", 0);
     }
   }
 }
@@ -180,9 +206,14 @@ async function sweepOnce(busy: (threadId: number) => boolean | undefined): Promi
  * Start keeping topic names in step with their sessions. `busy` reports a
  * live session's state, or undefined when the topic has none.
  */
-export function startTopicStatus(botApi: Api, busy: (threadId: number) => boolean | undefined): void {
+export function startTopicStatus(
+  botApi: Api,
+  busy: (threadId: number) => boolean | undefined,
+  opts: { settleMs?: number } = {},
+): void {
   if (!cfg.topicMarks) return;
   api = botApi;
+  settleMs = opts.settleMs ?? settleMs;
   let sweeping = false;
   // A paced backfill can outlast the interval; never run two at once.
   const sweep = async () => {

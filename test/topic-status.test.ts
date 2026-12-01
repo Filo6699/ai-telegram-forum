@@ -15,7 +15,7 @@ const api = {
 
 test("a topic's mark follows its session and the user's open debts", async () => {
   createTopic({ threadId: 7, cwd: process.cwd(), title: "marks" });
-  startTopicStatus(api as any, () => undefined);
+  startTopicStatus(api as any, () => undefined, { settleMs: 0 });
 
   await setPhase(7, "working");
   markAsked(7);
@@ -28,8 +28,8 @@ test("a topic's mark follows its session and the user's open debts", async () =>
   await setPhase(7, "working");
   promptClosed(7);
   await setPhase(7, "idle");
-  // Edits read the state when they run, so a change superseded meanwhile is skipped.
-  assert.deepEqual(names.slice(2), ["🧠 marks", "❗️ marks", "✅ marks"]);
+  // Changes made before the name follows coalesce into one rename.
+  assert.deepEqual(names.slice(2), ["🧠 marks", "❗️ marks", "marks"], "done is the bare title");
 
   await setPhase(7, "idle");
   assert.equal(names.length, 5, "an unchanged mark is never set twice");
@@ -37,10 +37,21 @@ test("a topic's mark follows its session and the user's open debts", async () =>
   assert.equal(getTopic(7)?.title, "marks", "the stored title stays bare");
 });
 
+test("an unanswered question outranks the agent working on meanwhile", async () => {
+  names.length = 0;
+  markAsked(7);
+  await setPhase(7, "working");
+  await setPhase(7, "idle");
+  assert.deepEqual(names, ["❗️ marks"]);
+  markHeard(7);
+  await setPhase(7, "working");
+  assert.deepEqual(names, ["❗️ marks", "🧠 marks"]);
+});
+
 test("a new title keeps the topic's mark", async () => {
   names.length = 0;
   await retitle(api as any, 7, "renamed");
-  assert.deepEqual(names, ["✅ renamed"]);
+  assert.deepEqual(names, ["🧠 renamed"]);
   assert.equal(getTopic(7)?.title, "renamed");
 });
 
@@ -50,7 +61,7 @@ test("a background task keeps the working mark until it winds down", async () =>
   names.length = 0;
   await setPhase(8, "background");
   await setPhase(8, "idle");
-  assert.deepEqual(names, ["✅ background"]);
+  assert.deepEqual(names, ["background"]);
 });
 
 test("silence closes marked topics, and only the most recent unmarked ones get a first mark", async () => {
@@ -63,7 +74,7 @@ test("silence closes marked topics, and only the most recent unmarked ones get a
   Date.now = () => now;
   setMood(10, "done");
   names.length = 0;
-  startTopicStatus(api as any, () => undefined);
+  startTopicStatus(api as any, () => undefined, { settleMs: 0 });
   for (let i = 0; i < 100 && getTopic(10)?.mood !== "closed"; i++) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }

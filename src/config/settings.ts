@@ -33,12 +33,13 @@ export const settingsSchema = z.strictObject({
     .default(168),
   SESSION_IDLE_MINUTES: positive.default(20),
   // Marks put in front of a topic's name by session state; false leaves names alone.
+  // An empty mark leaves the bare title; Telegram drops a leading ✅ anyway.
   TOPIC_MARKS: z.union([z.literal(false), z.strictObject({
-    working: text.default("🧠"),
-    waiting: text.default("❗️"),
-    done: text.default("✅"),
-    closed: text.default("📁"),
-  })]).default({ working: "🧠", waiting: "❗️", done: "✅", closed: "📁" }),
+    working: z.string().trim().default("🧠"),
+    waiting: z.string().trim().default("❗️"),
+    done: z.string().trim().default(""),
+    closed: z.string().trim().default("📁"),
+  })]).default({ working: "🧠", waiting: "❗️", done: "", closed: "📁" }),
   // Silence after which a topic's mark turns to `closed`.
   TOPIC_CLOSED_AFTER_HOURS: positive.default(48),
   PERMISSION_TIMEOUT_MINUTES: positive.default(10),

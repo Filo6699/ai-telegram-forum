@@ -427,13 +427,16 @@ attachments on disk. Claude and Codex sessions remain resumable from the termina
 
 A mark in front of a topic's name shows where its session stands: 🧠 the agent
 is working, ❗️ it is waiting on you (a permission prompt, a question, or a
-message it sent with `needs_user`), ✅ it's done and reported back, 📁 nothing
-has happened for `TOPIC_CLOSED_AFTER_HOURS` (48 by default). The topic itself
-stays open. Of the topics that predate this feature, only the 50 most recently
-active get a mark; the rest keep their name until they're used again. Pick
-other marks under `TOPIC_MARKS` in `config.json`, or set it to `false` to leave
-names alone. Every rename shows up as a service line in the topic, and Telegram
-rate-limits them, so the bot never repeats one and paces the backfill.
+message it sent with `needs_user`, until you write back), no mark: it's done
+and reported back, 📁 nothing has happened for `TOPIC_CLOSED_AFTER_HOURS` (48
+by default). The topic itself stays open. A state must hold for 10 seconds
+before the name follows, so a quick background report doesn't rename twice. Of
+the topics that predate this feature, only the 50 most recently active get a
+mark; the rest keep their name until they're used again. Pick other marks under
+`TOPIC_MARKS` in `config.json` (Telegram drops a leading ✅), or set it to
+`false` to leave names alone. Every rename leaves a service line, which the bot
+deletes; Telegram rate-limits renames, so the bot never repeats one and paces
+the backfill.
 
 Bot state and attachments are stored under `data/` by default. Claude and Codex
 keep their native session history; OpenRouter history defaults to
