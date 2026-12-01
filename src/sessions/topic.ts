@@ -176,6 +176,7 @@ export class TopicSession {
           this.status?.phase(null);
         },
         backgroundTasks: (count) => {
+          console.log(`[claude:${this.threadId}] background tasks: ${count}`);
           if (!count && !this.turnActive) {
             void this.settleWaiting(true);
             void setPhase(this.threadId, "idle");
