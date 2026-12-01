@@ -49,6 +49,9 @@ export interface Topic {
 mkdirSync(dirname(cfg.dbPath), { recursive: true });
 
 const db = new DatabaseSync(cfg.dbPath);
+// The CLIs (telegramify, launch) open this file too; without a wait, a lookup
+// that lands on their write throws and kills whichever session asked.
+db.exec("PRAGMA busy_timeout = 5000");
 db.exec(`
   CREATE TABLE IF NOT EXISTS topics (
     thread_id     INTEGER PRIMARY KEY,
