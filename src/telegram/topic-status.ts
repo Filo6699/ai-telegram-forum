@@ -132,7 +132,9 @@ async function rename(botApi: Api, threadId: number, value: string, attempt = 0)
     if (err.description.toUpperCase().includes("TOPIC_NOT_MODIFIED")) return;
     if (err.error_code !== 429 || attempt >= 3) throw err;
     // Back off a full minute (longer if Telegram asks), then try again.
-    await sleep(Math.max(err.parameters.retry_after ?? 0, 60) * 1000);
+    const wait = Math.max(err.parameters.retry_after ?? 0, 60);
+    console.warn(`[topic] renaming topic ${threadId} hit flood control, retrying in ${wait}s`);
+    await sleep(wait * 1000);
     await rename(botApi, threadId, value, attempt + 1);
   }
 }
