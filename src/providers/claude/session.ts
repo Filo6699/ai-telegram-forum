@@ -33,6 +33,8 @@ export class ClaudeAgentSession implements AgentSession {
   private wake: (() => void) | null = null;
   private q: Query | null = null;
   private running = false;
+  /** Bumped by each run, so a dead run's input stream stops taking messages. */
+  private runs = 0;
   private closed = false;
   private turnActive = false;
   private stopped = false;
@@ -211,10 +213,13 @@ export class ClaudeAgentSession implements AgentSession {
     });
   }
 
-  private async *input(): AsyncGenerator<SDKUserMessage> {
-    while (!this.closed) {
+  private async *input(run: number): AsyncGenerator<SDKUserMessage> {
+    // A run that died mid-wait still holds this stream open; once a new run
+    // starts, the next message is the new CLI's, or it never reaches anyone.
+    const live = () => !this.closed && run === this.runs;
+    while (live()) {
       if (!this.pending.length) await new Promise<void>((resolve) => (this.wake = resolve));
-      while (!this.closed && this.pending.length) {
+      while (live() && this.pending.length) {
         this.lastInput = this.pending.shift()!;
         yield this.lastInput;
       }
@@ -225,9 +230,10 @@ export class ClaudeAgentSession implements AgentSession {
     this.running = true;
     this.closed = false;
     this.tasks = 0;
+    const run = ++this.runs;
     try {
       this.q = this.startQuery({
-        prompt: this.input(),
+        prompt: this.input(run),
         options: queryOptions({
           bot: this.opts.bot,
           threadId: this.opts.threadId,
@@ -315,6 +321,8 @@ export class ClaudeAgentSession implements AgentSession {
         ? null
         : `❌ ${String(err)}` + (detail ? `\n\n\`\`\`\n${detail}\n\`\`\`` : "");
       console.error(`[claude:${this.opts.threadId}] session died:`, err);
+      // A run that threw on our side leaves its CLI running with no reader.
+      this.q?.close();
       if (this.turnActive) await this.finish(false, zeroUsage(), failure);
     } finally {
       this.running = false;
