@@ -197,10 +197,6 @@ async function sweepOnce(busy: (threadId: number) => boolean | undefined): Promi
       if (!recent.has(t.thread_id)) continue;
       await setPhase(t.thread_id, "idle", 0);
       if (getTopic(t.thread_id)?.mood) await sleep(BACKFILL_GAP_MS);
-    } else if (t.mood === "closed" && t.status !== "closed") {
-      // Left over from when silence alone marked a topic closed; paced like the backfill.
-      await setPhase(t.thread_id, "idle", 0);
-      if (getTopic(t.thread_id)?.mood !== "closed") await sleep(BACKFILL_GAP_MS);
     } else if (t.mood === "working" && live === undefined) {
       // Left over from before a restart: no session is running it any more.
       await setPhase(t.thread_id, "idle", 0);

@@ -64,23 +64,22 @@ test("a background task keeps the working mark until it winds down", async () =>
   assert.deepEqual(names, ["background"]);
 });
 
-test("silence leaves marks alone, a leftover closed mark clears, and only the most recent unmarked topics get a first mark", async () => {
+test("silence leaves marks alone, and only the most recent unmarked topics get a first mark", async () => {
   const now = Date.now();
   Date.now = () => now - 3 * 24 * 3600_000;
   createTopic({ threadId: 9, cwd: process.cwd(), title: "old, never marked" });
-  createTopic({ threadId: 10, cwd: process.cwd(), title: "old, closed by silence" });
+  createTopic({ threadId: 10, cwd: process.cwd(), title: "old, closed" });
   Date.now = () => now - 30 * 24 * 3600_000;
   for (let id = 100; id < 160; id++) createTopic({ threadId: id, cwd: process.cwd(), title: "ancient" });
   Date.now = () => now;
   setMood(10, "closed");
   names.length = 0;
   startTopicStatus(api as any, () => undefined, { settleMs: 0 });
-  for (let i = 0; i < 100 && (getTopic(9)?.mood !== "done" || getTopic(10)?.mood !== "done"); i++) {
+  for (let i = 0; i < 100 && getTopic(9)?.mood !== "done"; i++) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   assert.equal(getTopic(9)?.mood, "done");
-  assert.equal(getTopic(10)?.mood, "done");
-  assert.ok(names.includes("old, closed by silence"));
-  assert.ok(!names.some((n) => n.startsWith("📁")));
+  assert.equal(getTopic(10)?.mood, "closed", "a mark already there stays");
+  assert.ok(!names.some((n) => n.includes("old, closed")));
   assert.equal(getTopic(159)?.mood, null, "past the 50 most recent, a backlog is left alone");
 });
