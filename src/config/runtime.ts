@@ -64,7 +64,6 @@ export function buildConfig(settings: Settings, env: Record<string, string | und
     deleteAfterMs: settings.DELETE_AFTER_HOURS * 3600_000,
     sessionIdleMs: settings.SESSION_IDLE_MINUTES * 60_000,
     topicMarks: settings.TOPIC_MARKS || null,
-    topicClosedAfterMs: settings.TOPIC_CLOSED_AFTER_HOURS * 3600_000,
     permissionTimeoutMs: settings.PERMISSION_TIMEOUT_MINUTES * 60_000,
     dbPath: env.DB_PATH ?? "./data/state.db",
     inboxPath: settings.INBOX_PATH,

@@ -57,7 +57,6 @@
     "done": "",
     "closed": "📁"
   },
-  "TOPIC_CLOSED_AFTER_HOURS": 48,
   "INBOX_PATH": "./data/inbox",
   "LAUNCH_QUEUE_PATH": "./data/launch-queue",
   "TRANSCRIPTION": {

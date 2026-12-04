@@ -40,8 +40,6 @@ export const settingsSchema = z.strictObject({
     done: z.string().trim().default(""),
     closed: z.string().trim().default("📁"),
   })]).default({ working: "🧠", waiting: "❗️", done: "", closed: "📁" }),
-  // Silence after which a topic's mark turns to `closed`.
-  TOPIC_CLOSED_AFTER_HOURS: positive.default(48),
   PERMISSION_TIMEOUT_MINUTES: positive.default(10),
   INBOX_PATH: text.default("./data/inbox"),
   // Launches queued by other programs on this machine (`npm run launch`).

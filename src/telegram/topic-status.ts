@@ -4,8 +4,8 @@ import { getTopic, listTopics, setMood, setTitle } from "../storage/db.ts";
 
 /**
  * What a topic's name says at a glance in the topic list: the agent is
- * working, it needs the user, it's done for now, or nothing has happened for
- * `TOPIC_CLOSED_AFTER_HOURS`. It shows as a mark in front of the title.
+ * working, it needs the user, it's done for now, or the topic was closed.
+ * It shows as a mark in front of the title.
  */
 export type TopicMood = "working" | "waiting" | "done" | "closed";
 
@@ -182,27 +182,26 @@ async function sync(threadId: number): Promise<void> {
 }
 
 /**
- * Mark topics silent for `TOPIC_CLOSED_AFTER_HOURS` as closed. Only the name
- * changes: closing the topic for real pushes a notification. `busy` says a
- * live session still has work in flight, which no silence overrides.
+ * Bring marks in line with sessions the bot isn't tracking right now. `busy`
+ * says a live session still has work in flight.
  */
 async function sweepOnce(busy: (threadId: number) => boolean | undefined): Promise<void> {
-  const cutoff = Date.now() - cfg.topicClosedAfterMs;
   const topics = listTopics().sort((a, b) => b.last_activity - a.last_activity);
   const recent = new Set(topics.slice(0, BACKFILL_LIMIT).map((t) => t.thread_id));
   for (const t of topics) {
     const live = busy(t.thread_id);
-    if (live || states.get(t.thread_id)?.phase === "working") continue;
-    const stale = t.last_activity < cutoff;
+    if (live || states.get(t.thread_id)?.phase) continue;
     if (!t.mood) {
       // From before marks existed: only the most recent few, and paced, since
       // every rename is a service message and a long backlog would flood the chat.
-      if (!recent.has(t.thread_id) || states.get(t.thread_id)?.phase) continue;
-      await setPhase(t.thread_id, stale ? "closed" : "idle", 0);
+      if (!recent.has(t.thread_id)) continue;
+      await setPhase(t.thread_id, "idle", 0);
       if (getTopic(t.thread_id)?.mood) await sleep(BACKFILL_GAP_MS);
-    } else if (stale) {
-      if (t.mood !== "closed") await setPhase(t.thread_id, "closed", 0);
-    } else if (t.mood === "working" && live === undefined && !states.get(t.thread_id)?.phase) {
+    } else if (t.mood === "closed" && t.status !== "closed") {
+      // Left over from when silence alone marked a topic closed; paced like the backfill.
+      await setPhase(t.thread_id, "idle", 0);
+      if (getTopic(t.thread_id)?.mood !== "closed") await sleep(BACKFILL_GAP_MS);
+    } else if (t.mood === "working" && live === undefined) {
       // Left over from before a restart: no session is running it any more.
       await setPhase(t.thread_id, "idle", 0);
     }
