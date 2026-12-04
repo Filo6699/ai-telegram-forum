@@ -54,11 +54,15 @@ export async function sampleClaudeWeekly(live: Asker | null): Promise<void> {
   }
 }
 
-type Asker = { usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET(): Promise<any> };
+type Asker = {
+  usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET(opts?: { skipBehaviors?: boolean }): Promise<any>;
+};
 
 async function read(q: Asker): Promise<PlanLimits | null> {
+  // Only the rate limits are read; the behaviors section would cost a scan of
+  // every transcript touched this week before the answer comes back.
   const usage = await withTimeout(
-    q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET(),
+    q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }),
     ASK_TIMEOUT_MS,
   );
   // API-key, Bedrock and Vertex sessions have no plan limits to report.
