@@ -7,6 +7,7 @@ import { transcribe } from "../transcription/client.ts";
 import { escapeHtml } from "../telegram/html.ts";
 import { botCommands, parseCommand, type ParsedCommand } from "../telegram/commands.ts";
 import { fetchCodexPlanLimits } from "../providers/codex/limits.ts";
+import { fetchAntigravityPlanLimits } from "../providers/antigravity/limits.ts";
 import { fetchCodexSessionUsage, type CodexSessionUsage } from "../providers/codex/session-usage.ts";
 import {
   classify,
@@ -486,6 +487,8 @@ async function handleCommand(
           ? `OpenRouter history is stored in ${cfg.openrouterHistoryPath}/${t.session_id}.jsonl and resumes automatically`
           : t.provider === "codex"
           ? `codex resume ${t.session_id}`
+          : t.provider === "antigravity"
+          ? `${cfg.antigravityCommand} --conversation ${t.session_id}`
           : `claude --resume ${t.session_id}`;
       await replySilently(ctx, `\`\`\`\ncd ${shq(t.cwd)} && ${resume}\n\`\`\``, {
         message_thread_id: thread,
@@ -669,7 +672,11 @@ async function handleCommand(
   }
   try {
     const limits =
-      provider === "codex" ? await fetchCodexPlanLimits() : await fetchPlanLimits(anyLiveQuery());
+      provider === "codex"
+        ? await fetchCodexPlanLimits()
+        : provider === "antigravity"
+          ? await fetchAntigravityPlanLimits()
+          : await fetchPlanLimits(anyLiveQuery());
     plan = planLimitsText(limits, providerLabel(provider));
     if (provider === "claude" && limits) plan += `\n${claudeCalibrationText(claudeWeeklyCalibration(), claudeWeeklyRatio())}`;
   } catch (err) {

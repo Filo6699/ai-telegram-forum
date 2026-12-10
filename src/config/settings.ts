@@ -12,12 +12,16 @@ export const settingsSchema = z.strictObject({
   LAUNCHER_THREAD_ID: z.union([z.literal("General"), z.number().int().positive()]).default("General"),
   DEFAULT_CWD: text.default("."),
   PROJECTS: z.record(z.string(), text).default({}),
-  PROVIDER: z.enum(["claude", "codex", "openrouter"]).default("claude"),
+  PROVIDER: z.enum(["claude", "codex", "openrouter", "antigravity"]).default("claude"),
   CLAUDE_MODEL: text.default("claude-opus-5-5"),
   CODEX_MODEL: text.default("gpt-5.6-sol"),
   // One block for every agent; each entry names its own provider.
   PRESETS: z.record(z.string(), z.unknown()).optional(),
   DEFAULT_PRESET: text.optional(),
+  // Antigravity runs through the official `agy acp` server, signed in however
+  // `agy` itself is (Google account, Gemini API key or Agent Platform).
+  ANTIGRAVITY_COMMAND: text.default("agy"),
+  ANTIGRAVITY_MODEL: text.default("gemini-4-hydrogen"),
   CODEX_EFFORT: z.enum(["minimal", "low", "medium", "high", "xhigh", "max"]).optional(),
   OPENROUTER_MODEL: text.default("openrouter/free"),
   OPENROUTER_HISTORY_PATH: text.default("./data/openrouter-sessions"),

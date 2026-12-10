@@ -3,7 +3,7 @@ import type { Effort, EffortLevel } from "./effort.ts";
 import type { Model } from "./model.ts";
 import type { OpenRouterSettings } from "./openrouter-settings.ts";
 import { parseOpenRouterPreset } from "./openrouter-settings.ts";
-import type { Provider } from "./provider.ts";
+import { PROVIDERS, type Provider } from "./provider.ts";
 import type { ServiceTier } from "./service-tier.ts";
 
 /** Everything a topic runs on besides its provider and session id. */
@@ -30,7 +30,7 @@ export const NO_SETTINGS: ModelSettings = {
 
 const CLAUDE_EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
 const CODEX_EFFORTS: EffortLevel[] = ["minimal", "low", "medium", "high", "xhigh", "max"];
-const PROVIDERS: Provider[] = ["claude", "codex", "openrouter"];
+const ANTIGRAVITY_EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh"];
 
 function parseEffortField(item: Record<string, unknown>, where: string, levels: EffortLevel[]): EffortLevel {
   const raw = typeof item.effort === "string" ? item.effort.trim().toLowerCase() : "";
@@ -70,6 +70,14 @@ function parseCodexPreset(item: Record<string, unknown>, where: string): ModelSe
   };
 }
 
+function parseAntigravityPreset(item: Record<string, unknown>, where: string): ModelSettings {
+  const model = typeof item.model === "string" ? item.model.trim() : "";
+  if (!/^[a-z0-9][a-z0-9.[\]_-]+$/i.test(model)) {
+    throw new Error(`${where}.model is not a valid model id`);
+  }
+  return { ...NO_SETTINGS, model, effort: parseEffortField(item, where, ANTIGRAVITY_EFFORTS) };
+}
+
 function parseOpenRouter(name: string, item: Record<string, unknown>, where: string): ModelSettings {
   const openrouter = parseOpenRouterPreset(name, item, where);
   return { ...NO_SETTINGS, model: openrouter.model, openrouter };
@@ -91,7 +99,9 @@ function parsePreset(name: string, value: unknown): Preset {
       ? parseClaudePreset(item, where)
       : provider === "codex"
         ? parseCodexPreset(item, where)
-        : parseOpenRouter(name, item, where);
+        : provider === "antigravity"
+          ? parseAntigravityPreset(item, where)
+          : parseOpenRouter(name, item, where);
   return { name, provider, settings };
 }
 
@@ -201,7 +211,7 @@ export function rejectLegacyPresets(raw: unknown): void {
   if (found.length) {
     throw new Error(
       `Invalid config.json: ${found.join(", ")} moved into PRESETS — give each preset ` +
-        `a "provider" ("claude", "codex" or "openrouter") and use DEFAULT_PRESET for the default`,
+        `a "provider" ("claude", "codex", "openrouter" or "antigravity") and use DEFAULT_PRESET for the default`,
     );
   }
 }

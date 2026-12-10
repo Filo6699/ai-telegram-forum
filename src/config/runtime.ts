@@ -49,6 +49,8 @@ export function buildConfig(settings: Settings, env: Record<string, string | und
     claudeModel: settings.CLAUDE_MODEL,
     codexModel: settings.CODEX_MODEL,
     codexEffort: settings.CODEX_EFFORT,
+    antigravityCommand: settings.ANTIGRAVITY_COMMAND,
+    antigravityModel: settings.ANTIGRAVITY_MODEL,
     openrouterApiKey,
     openrouterEnabled,
     openrouterModel,

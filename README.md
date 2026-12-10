@@ -1,6 +1,6 @@
 # ai-telegram-forum
 
-Run **Claude Code, Codex, or OpenRouter agents from Telegram**. Send a task to
+Run **Claude Code, Codex, Antigravity, or OpenRouter agents from Telegram**. Send a task to
 General, and the bot creates a topic for it. Each topic keeps its own session,
 conversation history, and working directory.
 
@@ -26,6 +26,15 @@ You need Node.js 22 or later and credentials for at least one provider:
 - **Codex:** sign in with `codex login` (after installation, `npx codex login`
   uses the project's bundled CLI).
 - **OpenRouter:** get an API key; no CLI login is needed.
+- **Antigravity:** install Google's `agy` CLI and sign in once in a terminal
+  (`agy`, or `agy acp --login`). The bot drives the official `agy acp` server
+  (Agent Client Protocol) and uses whatever sign-in `agy` has: a Google account
+  with an AI subscription, Gemini Enterprise, a Gemini API key, or Agent
+  Platform. It never reads `agy`'s tokens or calls Google's APIs itself; plan
+  limits come from `agy usage`. Google's Antigravity terms allow calling `agy`
+  from other tools, and a violation affects only Antigravity access, not the
+  Google account. Workarounds that pass Antigravity sign-in to other endpoints
+  are a different matter and get accounts suspended; this bot uses none.
 
 Run the bot as the same OS user that owns your CLI credentials and projects.
 
@@ -201,7 +210,7 @@ slash, the root `/`, and existing directories such as `/tmp` are accepted.
 This also works in attachment captions. Inside session topics, slash messages
 remain commands.
 
-- `/provider` — choose Claude, Codex, or OpenRouter for the next session.
+- `/provider` — choose Claude, Codex, Antigravity (`agy`), or OpenRouter for the next session.
   Existing topics keep their provider.
 - `/model` — choose a model or configured preset; `/model <id>` sets one directly.
 - `/effort` — choose reasoning effort; `/effort high` sets it directly.
@@ -235,7 +244,7 @@ remain commands.
   observation the figures are upper bounds, which only ever come down; `/usage`
   shows the current ratio. Usage on claude.ai or
   other machines can only make the estimate read high, never low.
-- `/resume` — get the command to continue a Claude or Codex session in a terminal.
+- `/resume` — get the command to continue a Claude, Codex or Antigravity session in a terminal.
 - `/id` — show the session ID.
 - `/progress off|brief|detailed` — set progress messages. In the launcher,
   this is the persistent default for new sessions; inside a topic, it changes
@@ -383,7 +392,7 @@ in the topic again resumes the session.
 ### Model presets
 
 `config.json` holds the default models (`CLAUDE_MODEL`, `CODEX_MODEL`,
-`OPENROUTER_MODEL`) and one `PRESETS` block for all agents. Each preset names
+`OPENROUTER_MODEL`, `ANTIGRAVITY_MODEL`) and one `PRESETS` block for all agents. Each preset names
 its own `provider`. The launch picker shows every preset, and picking one of
 another provider switches the new topic to that agent. `/model` inside a topic
 offers only that topic's provider presets.
@@ -410,6 +419,9 @@ Fields per provider:
 - `claude`: `model` (a `claude-…` id) and `effort` (`low` to `max`).
 - `codex`: `model`, `effort` (`minimal` to `max`, `light` = `low`), and
   `serviceTier` (`default` or `fast`; `"fast": true` works too).
+- `antigravity`: `model` (an id from `agy models` without the thinking suffix,
+  such as `gemini-4-hydrogen`) and `effort` (`low`, `medium`, `high`, `xhigh`,
+  Antigravity's thinking level).
 - `openrouter`: `model` (an id or an openrouter.ai link), plus optional
   `temperature`, `max_tokens`, `reasoning`, `routing` (OpenRouter provider
   preferences) and up to three `fallbacks`. OpenRouter presets appear only
@@ -433,6 +445,10 @@ projects it needs.
 - Claude and OpenRouter auto-approve tools listed in `ALLOWED_TOOLS` and ask for
   other tools in Telegram. Recognized destructive shell commands also require
   approval. Unanswered prompts expire after 10 minutes by default.
+- Antigravity asks through `agy`'s own permission rules: what they let through
+  runs, and everything they would prompt for goes through the same check as
+  Claude. Shell commands count as `Bash` and file edits as `Edit` for
+  `ALLOWED_TOOLS`.
 - Codex uses a `workspace-write` sandbox with network access. It cannot ask for
   interactive tool approval through Telegram; blocked operations return errors.
   Native questions requesting user input are supported separately.

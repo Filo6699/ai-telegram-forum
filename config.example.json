@@ -5,6 +5,7 @@
   "PROVIDER": "claude",
   "CLAUDE_MODEL": "claude-opus-5-5",
   "CODEX_MODEL": "gpt-5.6-sol",
+  "ANTIGRAVITY_MODEL": "gemini-4-hydrogen",
   "PRESETS": {
     "Opus": {
       "provider": "claude",

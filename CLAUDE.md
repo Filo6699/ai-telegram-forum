@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Telegram forum ↔ Claude Code / Codex broker. One forum topic = one native agent session.
+Telegram forum ↔ Claude Code / Codex / Antigravity broker. One forum topic = one native agent session.
 Read `README.md` for the user-facing picture; this file is the working contract.
 
 ## Layout
@@ -17,6 +17,7 @@ for dependency boundaries and where new features belong.
 | `src/sessions/` | Topic lifecycle, common agent contracts, factory, usage and limit types |
 | `src/providers/claude/` | Claude SDK options, session runner, plan limits |
 | `src/providers/codex/` | Codex session runner, app-server clients, MCP process, quota accounting |
+| `src/providers/antigravity/` | `agy acp` (Agent Client Protocol) client, session runner, `agy usage` limits |
 | `src/providers/openrouter/` | OpenRouter client, session loop, tools, append-only history |
 | `src/telegram/` | Commands, pickers, permissions, attachments, rendering, agent send tool |
 | `src/config/` | Environment loading, provider/model/effort settings and preset parsing |

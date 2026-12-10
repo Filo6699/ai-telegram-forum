@@ -42,7 +42,9 @@ const modelsFor = (provider: Provider): Known[] =>
 
 /** The model a topic runs on when it has picked none. */
 export const defaultModel = (provider: Provider = cfg.provider): string =>
-  provider === "codex"
+  provider === "antigravity"
+    ? cfg.antigravityModel
+    : provider === "codex"
     ? cfg.codexModel
     : provider === "openrouter"
       ? cfg.openrouterModel

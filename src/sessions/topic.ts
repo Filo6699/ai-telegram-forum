@@ -12,6 +12,7 @@ import {
 } from "../providers/codex/summary.ts";
 import { fetchPlanLimits, sampleClaudeWeekly } from "../providers/claude/limits.ts";
 import { fetchCodexPlanLimits } from "../providers/codex/limits.ts";
+import { fetchAntigravityPlanLimits } from "../providers/antigravity/limits.ts";
 import {
   claudeSessionUsd,
   claudeWeeklyRatio,
@@ -127,7 +128,9 @@ export class TopicSession {
     this.out = new TopicRenderer(bot.api, cfg.chatId, threadId);
     this.capacity = new CapacityRecovery(bot, threadId, this.out);
     this.quota = new QuotaRecovery(bot, threadId, this.out,
-      () => this.provider === "codex" ? fetchCodexPlanLimits() : fetchPlanLimits(this.live),
+      () => this.provider === "codex"
+        ? fetchCodexPlanLimits()
+        : this.provider === "antigravity" ? fetchAntigravityPlanLimits() : fetchPlanLimits(this.live),
       async () => {
         if (this.closed || this.turnActive) return false;
         touch(this.threadId);
@@ -332,7 +335,7 @@ export class TopicSession {
       const result = await this.agent.btw(content, (name) => status.tool(name));
       // Codex and OpenRouter report side-turn usage. Claude's side_question
       // control response currently does not, so don't invent tokens or a turn.
-      if (this.provider === "codex" || this.provider === "openrouter") {
+      if (this.provider !== "claude") {
         addUsage(this.threadId, result.usage);
       }
       const summary = summarize(

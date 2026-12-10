@@ -9,7 +9,7 @@ for running, watching, installing integrations, and adopting sessions.
 ```text
 src/index.ts → app/bot.ts → sessions/topic.ts → sessions/factory.ts
                                  │                    │
-                                 │             providers/{claude,codex,openrouter}/session.ts
+                                 │             providers/{claude,codex,openrouter,antigravity}/session.ts
                                  │                    │
                                  └──── telegram/ ─────┘
 
@@ -38,7 +38,10 @@ without a Telegram message or a title change (`closeQueued`).
   `usage.ts` and `limits.ts` hold common accounting data, without provider logic.
 - `providers/` owns protocol details. Each provider implements the same session
   contract in its own `session.ts`. Claude keeps its SDK input iterator open;
-  Codex manages app-server threads and side forks; OpenRouter manages its request
+  Codex manages app-server threads and side forks; Antigravity drives one `agy acp`
+  process per topic over the Agent Client Protocol, delivering `tg send` from the
+  event stream like Codex and resolving `session/request_permission` through the
+  Telegram permission prompts; OpenRouter manages its request
   loop, tools and history. Accounting and native transport helpers stay beside
   the provider that uses them.
 - `telegram/` owns Telegram interaction: parsing commands, choosing settings,

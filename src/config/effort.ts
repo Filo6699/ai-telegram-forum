@@ -26,12 +26,16 @@ const CODEX_LEVELS: EffortLevel[] = [
   "xhigh",
   "max",
 ];
+/** Antigravity's ACP "Thinking Level" values. */
+const ANTIGRAVITY_LEVELS: EffortLevel[] = ["low", "medium", "high", "xhigh"];
 const levelsFor = (provider: Provider): EffortLevel[] =>
-  provider === "codex" ? CODEX_LEVELS : CLAUDE_LEVELS;
+  provider === "codex" ? CODEX_LEVELS : provider === "antigravity" ? ANTIGRAVITY_LEVELS : CLAUDE_LEVELS;
 
 /** What the SDK documents as the effort a model runs on when nothing sets one. */
 const CLAUDE_BUILT_IN_DEFAULT: EffortLevel = "high";
 const CODEX_BUILT_IN_DEFAULT: EffortLevel = "low";
+/** What `agy acp` reports as the current thinking level of a new session. */
+const ANTIGRAVITY_BUILT_IN_DEFAULT: EffortLevel = "high";
 
 /**
  * The level Claude itself would run on in `cwd` — the one shown pre-selected,
@@ -41,6 +45,7 @@ const CODEX_BUILT_IN_DEFAULT: EffortLevel = "low";
  */
 export function defaultEffort(cwd: string, provider: Provider = "claude"): EffortLevel {
   if (provider === "codex") return defaultCodexEffort();
+  if (provider === "antigravity") return ANTIGRAVITY_BUILT_IN_DEFAULT;
   const files = [
     "/etc/claude-code/managed-settings.json",
     join(cwd, ".claude", "settings.local.json"),
