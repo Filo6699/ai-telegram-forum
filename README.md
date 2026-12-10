@@ -359,6 +359,27 @@ the request waits for it. If Telegram is unreachable, the bot retries every
 minute. Requests that fail validation on the bot's side move to `failed/`
 next to a `.error` file, and the launcher says why.
 
+A program on this machine can also type into an existing topic, as you: a
+desktop panel with a reply box, for example. It writes one JSON file per
+message into `MESSAGE_QUEUE_PATH` (`./data/message-queue` by default), with the
+launch queue's protocol: write `.<id>.tmp`, then rename it to `<id>.json`.
+
+```json
+{"thread_id": 1234, "text": "да, делай", "from": "Оракул"}
+```
+
+The bot checks the folder every second. It posts a copy to the topic
+(`🖥 Оракул:` and the text), so the topic keeps the whole conversation, then
+hands the text to the session exactly like a Telegram message. A file that
+names no session topic moves to `failed/` with a `.error` file. If Telegram is
+unreachable, the message waits and the bot retries.
+
+`{"thread_id": 1234, "action": "close", "from": "Оракул"}` closes a topic
+instead, quietly: the live session ends and the bot marks the topic closed,
+but nothing is posted to Telegram, the Telegram topic stays open and its title
+keeps its mark (the owner has already moved on). The transcript stays; writing
+in the topic again resumes the session.
+
 ### Model presets
 
 `config.json` holds the default models (`CLAUDE_MODEL`, `CODEX_MODEL`,

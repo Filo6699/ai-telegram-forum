@@ -44,6 +44,9 @@ export const settingsSchema = z.strictObject({
   INBOX_PATH: text.default("./data/inbox"),
   // Launches queued by other programs on this machine (`npm run launch`).
   LAUNCH_QUEUE_PATH: text.default("./data/launch-queue"),
+  // Messages other programs on this machine type into an existing topic
+  // (the «Оракул» panel), as if the user had sent them in Telegram.
+  MESSAGE_QUEUE_PATH: text.default("./data/message-queue"),
   // Voice and video notes become text through an OpenAI-compatible
   // transcription server. Off unless enabled; the key lives in .env.
   TRANSCRIPTION: z.strictObject({

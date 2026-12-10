@@ -16,12 +16,17 @@ src/index.ts → app/bot.ts → sessions/topic.ts → sessions/factory.ts
 cli/telegramify.ts → storage/db.ts + app/heartbeat.ts + Telegram API
 
 cli/launch.ts → storage/launch-queue.ts ← app/launch-queue.ts → app/bot.ts
+local program → MESSAGE_QUEUE_PATH ← app/message-queue.ts → app/bot.ts (deliverQueued)
 ```
 
 A third path starts sessions for other programs. `cli/launch.ts` validates a
 request with `sessions/launch-request.ts` and drops it into the queue folder;
 `app/launch-queue.ts` claims it inside the bot and opens the topic through the
 same code as a launcher message, without the picker.
+The message queue uses the same file protocol for text typed into an existing
+topic on this machine; `deliverQueued` posts a copy to the topic and hands it to
+the session through the topic's message order; `action: "close"` ends the session and marks the topic closed quietly,
+without a Telegram message or a title change (`closeQueued`).
 
 ## Responsibilities
 

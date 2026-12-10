@@ -61,7 +61,7 @@ import { richText } from "../telegram/rich.ts";
 import { registerPermissionButtons } from "../telegram/permission.ts";
 import { registerCapacityButtons } from "../telegram/capacity.ts";
 import { registerQuotaButtons } from "../telegram/quota.ts";
-import { anyLiveQuery, capacityRetrySettingsChanged, liveSession, sessionFor, type AgentInput } from "../sessions/topic.ts";
+import { anyLiveQuery, capacityRetrySettingsChanged, endSession, liveSession, sessionFor, type AgentInput } from "../sessions/topic.ts";
 import { sideTurnReady } from "../sessions/side-turn.ts";
 import {
   asProvider,
@@ -73,6 +73,8 @@ import {
 import { startSweep } from "./sweep.ts";
 import { startTopicStatus } from "../telegram/topic-status.ts";
 import { startLaunchQueue } from "./launch-queue.ts";
+import { RejectedMessage, startMessageQueue } from "./message-queue.ts";
+import type { MessageRequest } from "../sessions/message-request.ts";
 import type { ResolvedLaunch } from "../sessions/launch-request.ts";
 import {
   createTopic,
@@ -984,15 +986,7 @@ async function route(
   if (thread === undefined) return; // handled by launcher branch above
   const t = getTopic(thread);
   if (!t) return; // not a topic we manage
-
-  if (t.status === "closed") {
-    try {
-      await bot.api.reopenForumTopic(cfg.chatId, thread);
-    } catch (err) {
-      console.warn(`[reopen] failed for ${thread}:`, String(err));
-    }
-    setStatus(thread, "active");
-  }
+  await reopenIfClosed(t);
 
   // An album's reply metadata may occur on any of its items.
   const parent = sources.map((source) => source.message.reply_to_message)
@@ -1006,6 +1000,53 @@ async function route(
   });
 }
 
+async function reopenIfClosed(t: Topic): Promise<void> {
+  if (t.status !== "closed") return;
+  try {
+    await bot.api.reopenForumTopic(cfg.chatId, t.thread_id);
+  } catch (err) {
+    console.warn(`[reopen] failed for ${t.thread_id}:`, String(err));
+  }
+  setStatus(t.thread_id, "active");
+}
+
+/**
+ * A message typed on this machine (`startMessageQueue`): a copy goes to the
+ * topic first, so Telegram keeps the whole conversation, then the session gets
+ * it the way it gets a Telegram message, in the topic's order.
+ */
+async function deliverQueued(request: MessageRequest): Promise<void> {
+  const { thread_id: thread, from } = request;
+  const t = getTopic(thread);
+  if (!t || isLauncher(thread)) throw new RejectedMessage(`no session topic ${thread}`);
+  if (!("text" in request)) return closeQueued(t, from);
+  const { text } = request;
+  await inTopicOrder(`${cfg.chatId}:${thread}`, async () => {
+    await reopenIfClosed(t);
+    for (const part of splitText(`🖥 ${from ?? "local"}:\n${text}`, QUEUED_ECHO_PART)) {
+      await bot.api.sendMessage(cfg.chatId, part, { message_thread_id: thread, disable_notification: true });
+    }
+    await sessionFor(bot, t).send(contentOf(text, []));
+  });
+}
+
+/**
+ * The user is done with a topic (`action: "close"` from the message queue, the
+ * «Оракул» panel's «Закрыть»): the live session ends and the topic is marked
+ * closed here, quietly. The owner has already moved on, so nothing is posted to
+ * Telegram, the topic stays open there and its title keeps its mark (no
+ * «closed» mark). The provider session stays on disk; writing in the topic
+ * again resumes it. `from` is kept for the log only.
+ */
+async function closeQueued(t: Topic, from: string | undefined): Promise<void> {
+  await inTopicOrder(`${cfg.chatId}:${t.thread_id}`, async () => {
+    endSession(t.thread_id);
+    if (t.status === "closed") return;
+    setStatus(t.thread_id, "closed");
+    console.log(`[close] ${t.thread_id} closed quietly by ${from ?? "local"}`);
+  });
+}
+
 /**
  * Messages of one topic run in order, topics run side by side. grammy's polling
  * awaits each update's handlers before taking the next one, so a slow download
@@ -1014,15 +1055,18 @@ async function route(
  * they settle prompts and must never wait behind a message.
  */
 const topicQueues = new Map<string, Promise<void>>();
-bot.on("message", (ctx, next) => {
-  const key = `${ctx.chat.id}:${ctx.message.message_thread_id ?? 0}`;
-  const run = (topicQueues.get(key) ?? Promise.resolve())
-    .then(() => next())
+function inTopicOrder(key: string, task: () => Promise<void>): Promise<void> {
+  const run = (topicQueues.get(key) ?? Promise.resolve()).then(task);
+  const settled = run
     .catch((err) => console.error("[bot] unhandled error:", err))
     .finally(() => {
-      if (topicQueues.get(key) === run) topicQueues.delete(key);
+      if (topicQueues.get(key) === settled) topicQueues.delete(key);
     });
-  topicQueues.set(key, run);
+  topicQueues.set(key, settled);
+  return run;
+}
+bot.on("message", (ctx, next) => {
+  void inTopicOrder(`${ctx.chat.id}:${ctx.message.message_thread_id ?? 0}`, () => next()).catch(() => {});
 });
 
 // Every status mark is a rename, and every rename leaves a "renamed the topic"
@@ -1251,6 +1295,7 @@ async function main() {
   startLaunchQueue(launchQueued, async (text) => {
     await bot.api.sendMessage(cfg.chatId, text, { message_thread_id: cfg.launcherThreadId });
   });
+  startMessageQueue(deliverQueued);
   // From here on `/telegramify` will adopt sessions into this forum.
   startHeartbeat();
   await bot.start({ allowed_updates: ["message", "callback_query"] });

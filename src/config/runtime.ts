@@ -68,6 +68,7 @@ export function buildConfig(settings: Settings, env: Record<string, string | und
     dbPath: env.DB_PATH ?? "./data/state.db",
     inboxPath: settings.INBOX_PATH,
     launchQueuePath: settings.LAUNCH_QUEUE_PATH,
+    messageQueuePath: settings.MESSAGE_QUEUE_PATH,
     transcription,
     pidPath: env.PID_PATH ?? "./data/bot.pid",
   };
