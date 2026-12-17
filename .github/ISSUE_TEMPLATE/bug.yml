@@ -1,0 +1,29 @@
+name: Bug report
+description: Something in the bot does not work as described
+labels: [bug]
+body:
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options: [Claude Code, Codex, Antigravity, OpenRouter, Not agent-specific]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you sent, what you expected, what the bot did.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Bot log
+      description: Remove tokens, chat IDs and paths you don't want public.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Commit or version
+      placeholder: git rev-parse --short HEAD

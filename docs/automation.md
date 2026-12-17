@@ -1,0 +1,55 @@
+[← README](../README.md)
+
+# Automation
+
+## Start a session from a script
+
+A cron job or another program can start a session without the launcher:
+
+```bash
+npm --prefix /path/to/ai-telegram-forum run --silent launch -- \
+  --cwd @myrepo --preset Opus --title "⏰ Weekly build report" \
+  --prompt-file task.md
+```
+
+Nobody answers a picker for these, so the command names everything itself:
+
+- `--prompt "…"` or `--prompt-file <file>` (`-` reads stdin);
+- `--cwd`: an absolute path or a `PROJECTS` alias with `@`; `DEFAULT_CWD` if omitted;
+- `--preset <name>`, or `--model`, `--effort` and, for Codex, `--service-tier`.
+  A `claude-…` model selects Claude; other models need `--provider`. With
+  neither, the session starts on the default preset;
+- `--title`: a fixed topic title. Without it, the topic is named like a
+  launcher one and Claude renames it later.
+
+The command checks the request against `config.json` and exits non-zero on a
+mistake, such as an unknown preset or a missing folder. Then it writes the request
+to `LAUNCH_QUEUE_PATH` (`./data/launch-queue` by default) and prints its id.
+The bot checks the queue every few seconds. It opens the topic, posts the
+prompt there, and logs the launch in the launcher with ⏰. If the bot is down,
+the request waits for it. If Telegram is unreachable, the bot retries every
+minute. Requests that fail validation on the bot's side move to `failed/`
+next to a `.error` file, and the launcher says why.
+
+## Type into a topic from a program
+
+A program on this machine can also type into an existing topic, as you: a
+desktop panel with a reply box, for example. It writes one JSON file per
+message into `MESSAGE_QUEUE_PATH` (`./data/message-queue` by default), with the
+launch queue's protocol: write `.<id>.tmp`, then rename it to `<id>.json`.
+
+```json
+{"thread_id": 1234, "text": "да, делай", "from": "Оракул"}
+```
+
+The bot checks the folder every second. It posts a copy to the topic
+(`🖥 Оракул:` and the text), so the topic keeps the whole conversation, then
+hands the text to the session exactly like a Telegram message. A file that
+names no session topic moves to `failed/` with a `.error` file. If Telegram is
+unreachable, the message waits and the bot retries.
+
+`{"thread_id": 1234, "action": "close", "from": "Оракул"}` closes a topic
+instead, quietly: the live session ends and the bot marks the topic closed,
+but nothing is posted to Telegram, the Telegram topic stays open and its title
+keeps its mark (the owner has already moved on). The transcript stays; writing
+in the topic again resumes the session.

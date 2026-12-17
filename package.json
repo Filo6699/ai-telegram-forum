@@ -1,7 +1,7 @@
 {
   "name": "ai-telegram-forum",
   "version": "0.1.0",
-  "description": "Telegram forum bridge for Claude Code, Codex, and OpenRouter — one topic = one agent session",
+  "description": "Telegram forum bridge for Claude Code, Codex, Antigravity and OpenRouter: one topic, one native agent session",
   "type": "module",
   "license": "MIT",
   "author": "Filo6699",
@@ -23,7 +23,10 @@
     "telegram-bot",
     "grammy",
     "ai-agent",
-    "forum"
+    "forum",
+    "antigravity",
+    "openrouter",
+    "telegram-forum"
   ],
   "engines": {
     "node": ">=22"
