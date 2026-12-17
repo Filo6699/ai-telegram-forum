@@ -23,8 +23,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/launcher.png" alt="A demo task and the session preset picker in Materialgram" width="49%">
-  <img src="docs/screenshots/session.png" alt="A session in Materialgram showing the task, Cancel button, usage summary, and agent's reply" width="49%">
+  <img src="docs/screenshots/launcher.png" alt="The launcher topic: a task arrives and the bot offers its model presets" width="49%">
+  <img src="docs/screenshots/session.png" alt="A session topic: the task with its Cancel button, the turn summary and the agent's reply" width="49%">
 </p>
 
 Send a task to General and the bot opens a topic for it. Each topic keeps its
@@ -48,12 +48,14 @@ run commands and send files back. Only one Telegram user can reach the bot.
 
 ## Agents
 
-| Agent | Sign-in | Approvals |
-|---|---|---|
-| **Claude Code** | the `claude` CLI | asks in Telegram for tools outside `ALLOWED_TOOLS` |
-| **Codex** | `codex login` | `workspace-write` sandbox; native questions in Telegram |
-| **Antigravity** | Google's `agy` CLI, via the official `agy acp` server | `agy`'s own rules, then the same check as Claude |
-| **OpenRouter** | an API key in `.env` | same as Claude |
+<table>
+  <tr>
+    <td width="25%" align="center" valign="top"><a href="https://docs.anthropic.com/en/docs/claude-code/overview"><img src="docs/assets/logos/claude.png" width="64" alt="Claude Code"></a><br><b>Claude Code</b><br><sub>signs in with the <code>claude</code> CLI</sub><br><sub>asks in Telegram for tools outside <code>ALLOWED_TOOLS</code></sub></td>
+    <td width="25%" align="center" valign="top"><a href="https://developers.openai.com/codex"><img src="docs/assets/logos/codex.png" width="64" alt="Codex"></a><br><b>Codex</b><br><sub>signs in with <code>codex login</code></sub><br><sub><code>workspace-write</code> sandbox, native questions in Telegram</sub></td>
+    <td width="25%" align="center" valign="top"><a href="https://antigravity.google"><img src="docs/assets/logos/antigravity.png" width="64" alt="Antigravity"></a><br><b>Antigravity</b><br><sub>Google's <code>agy</code> CLI through the official <code>agy acp</code> server</sub><br><sub><code>agy</code>'s own rules, then the same check as Claude</sub></td>
+    <td width="25%" align="center" valign="top"><a href="https://openrouter.ai"><img src="docs/assets/logos/openrouter.png" width="64" alt="OpenRouter"></a><br><b>OpenRouter</b><br><sub>an API key in <code>.env</code></sub><br><sub>same as Claude</sub></td>
+  </tr>
+</table>
 
 Presets mix agents freely: the picker shows all of them, and picking one switches
 the new topic to its agent. See [configuration](docs/configuration.md#model-presets).
