@@ -62,7 +62,7 @@ import { richText } from "../telegram/rich.ts";
 import { registerPermissionButtons } from "../telegram/permission.ts";
 import { registerCapacityButtons } from "../telegram/capacity.ts";
 import { registerQuotaButtons } from "../telegram/quota.ts";
-import { anyLiveQuery, capacityRetrySettingsChanged, endSession, liveSession, sessionFor, type AgentInput } from "../sessions/topic.ts";
+import { anyLiveQuery, capacityRetrySettingsChanged, endSession, liveSession, restoreQuotaWaits, sessionFor, type AgentInput } from "../sessions/topic.ts";
 import { sideTurnReady } from "../sessions/side-turn.ts";
 import {
   asProvider,
@@ -1297,6 +1297,8 @@ async function main() {
     else await session.interrupt();
   });
   registerPermissionButtons(bot);
+  // Before the sweep, which leaves topics with a live quota wait alone.
+  restoreQuotaWaits(bot);
   startSweep(bot);
   startTopicStatus(bot.api, (threadId) => liveSession(threadId)?.busy);
   startLaunchQueue(launchQueued, async (text) => {

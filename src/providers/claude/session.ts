@@ -45,6 +45,9 @@ export class ClaudeAgentSession implements AgentSession {
   private apiFailure: string | null = null;
   private quotaRejected = false;
   private quotaResetsAt: string | null = null;
+  // The model itself answered this turn; Claude Code's own "<synthetic>"
+  // messages, like a usage-limit notice, don't count.
+  private replied = false;
   private tasks = 0;
   // The CLI started this turn on its own, to hand back a background task's
   // result; nobody in the topic asked anything.
@@ -92,6 +95,12 @@ export class ClaudeAgentSession implements AgentSession {
     this.wake = null;
     if (!this.running) void this.run();
     await this.beginTurn();
+    return true;
+  }
+
+  queueQuotaContinuation(): boolean {
+    if (this.closed || !this.settings.sessionId) return false;
+    this.quotaInput = claudeMessage({ text: QUOTA_CONTINUATION, images: [] });
     return true;
   }
 
@@ -191,6 +200,7 @@ export class ClaudeAgentSession implements AgentSession {
     this.apiFailure = null;
     this.quotaRejected = false;
     this.quotaResetsAt = null;
+    this.replied = false;
     this.opts.channel.resetSent();
     await this.opts.hooks.beginTurn(selfStarted);
   }
@@ -200,6 +210,9 @@ export class ClaudeAgentSession implements AgentSession {
     this.quotaInput = !ok && !stopped && !this.compactTurn && !this.closed && isQuotaFailure(failure)
       ? this.settings.sessionId ? claudeMessage({ text: QUOTA_CONTINUATION, images: [] }) : this.lastInput
       : null;
+    // A result can arrive for a turn that never opened, so it's read once here.
+    const progressed = this.replied || this.opts.channel.sent > 0;
+    this.replied = false;
     this.turnActive = false;
     this.stopped = false;
     await this.opts.hooks.endTurn({
@@ -210,6 +223,7 @@ export class ClaudeAgentSession implements AgentSession {
       sent: this.opts.channel.sent,
       quotaResetsAt: this.quotaResetsAt,
       awaitingTasks: ok && this.selfStarted && this.tasks > 0,
+      progressed,
     });
   }
 
@@ -283,6 +297,7 @@ export class ClaudeAgentSession implements AgentSession {
               }
             }
             const text = said.join("");
+            if (!msg.error && msg.message.model !== "<synthetic>") this.replied = true;
             if (msg.error && !msg.parent_tool_use_id) this.apiFailure = text || String(msg.error);
             // A command that can't run, like /compact on an empty session,
             // answers with a synthetic message instead of an error result.

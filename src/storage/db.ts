@@ -127,6 +127,7 @@ for (const col of [
   "cum_out INTEGER",
   "cum_cost REAL",
   "mood TEXT",
+  "quota_wait TEXT",
 ]) {
   try {
     db.exec(`ALTER TABLE topics ADD COLUMN ${col}`);
@@ -466,6 +467,31 @@ export function codexUsageTopics(): Topic[] {
 
 export function listTopics(): Topic[] {
   return (db.prepare("SELECT * FROM topics").all() as any[]).map(decodeTopic);
+}
+
+/** A subscription-limit wait, kept so a bot restart doesn't drop it. */
+export interface QuotaWait {
+  failure: string;
+  resetsAt: string | null;
+  messageId: number | null;
+}
+
+export function setQuotaWait(threadId: number, wait: QuotaWait | null): void {
+  db.prepare("UPDATE topics SET quota_wait = ? WHERE thread_id = ?")
+    .run(wait ? JSON.stringify(wait) : null, threadId);
+}
+
+export function quotaWaits(): { threadId: number; wait: QuotaWait }[] {
+  const rows = db.prepare("SELECT thread_id, quota_wait FROM topics WHERE quota_wait IS NOT NULL").all() as
+    { thread_id: number; quota_wait: string }[];
+  return rows.flatMap((row) => {
+    try {
+      return [{ threadId: row.thread_id, wait: JSON.parse(row.quota_wait) as QuotaWait }];
+    } catch {
+      console.warn(`[db] ignoring invalid quota wait for topic ${row.thread_id}`);
+      return [];
+    }
+  });
 }
 
 /** Topics idle past `deleteAfterMs`, whatever their status. */

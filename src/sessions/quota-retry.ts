@@ -1,11 +1,13 @@
 import type { PlanLimits } from "./limits.ts";
 
 export const QUOTA_CHECK_MS = 20 * 60_000;
-export const QUOTA_CONTINUATION = "Continue the previous request after the subscription usage limit. Check the existing progress and history before continuing; do not repeat completed actions.";
+/** Retry pause while another turn holds the session; a retry must never be dropped for it. */
+export const QUOTA_BUSY_MS = 60_000;
+export const QUOTA_CONTINUATION = "Continue the previous request after the subscription usage limit. Check the existing progress and history before continuing; do not repeat completed actions. Background agents, subagents and shells that were running when the limit hit may have stopped on it too: check each one, and resume or relaunch the ones that died on the limit before carrying on.";
 
 /** Subscription exhaustion, rather than a transient API throttle or billing failure. */
 export function isQuotaFailure(failure: string | null): boolean {
-  return Boolean(failure && /\b(?:usage[_ ]limit(?:[_ ]reached)?|(?:subscription|weekly|five.hour|5.hour|7.day)\s+(?:usage\s+)?limit|quota\s+(?:exceeded|exhausted)|(?:hit|reached|exceeded)\s+your\s+(?:usage\s+)?limit)\b/i.test(failure));
+  return Boolean(failure && /\b(?:usage[_ ]limit(?:[_ ]reached)?|(?:subscription|session|weekly|five.hour|5.hour|7.day)\s+(?:usage\s+)?limit|quota\s+(?:exceeded|exhausted)|(?:hit|reached|exceeded)\s+your\s+(?:usage\s+)?limit)\b/i.test(failure));
 }
 
 /** Only the selected model's windows can prevent this task from continuing. */

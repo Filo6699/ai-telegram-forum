@@ -39,6 +39,12 @@ export interface AgentTurnResult {
    * that will start another. Its closing text is a status line, not an answer.
    */
   awaitingTasks?: boolean;
+  /**
+   * False when the model never answered in this turn — the CLI ran it on its
+   * own, with only synthetic replies, as it does under a usage limit. Absent
+   * when the provider can't tell.
+   */
+  progressed?: boolean;
 }
 
 export interface AgentSideResult extends AgentTurnResult {
@@ -95,6 +101,12 @@ export interface AgentSession {
   retryCapacity?(): Promise<boolean>;
   /** Continue a subscription-limited task if no newer input has superseded it. */
   retryQuota?(): Promise<boolean>;
+  /**
+   * Arm `retryQuota` with a plain continuation of the native session, for a
+   * limit this runner didn't see fail itself: a bot restart, or a limit hit by
+   * another topic while this one had background work. False without a session.
+   */
+  queueQuotaContinuation?(): boolean;
   applySettings(settings: AgentSettings): Promise<void>;
   suggestTitle(current: string): Promise<string | null>;
   close(): void;

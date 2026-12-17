@@ -29,6 +29,9 @@ import {
   setModel,
   setSession,
   touch,
+  quotaWaits,
+  setQuotaWait,
+  type QuotaWait,
 } from "../storage/db.ts";
 import { defaultEffort, effortLabel, type Effort } from "../config/effort.ts";
 import { defaultModel, modelLabel, type Model } from "../config/model.ts";
@@ -53,6 +56,8 @@ export type { AgentInput } from "./types.ts";
 const COMPACTING = "🗜 compacting…";
 /** Summary marker for a turn whose background tasks are still running. */
 const WAITING = "⏳";
+/** Summary marker for a turn that ran under a usage limit without reaching the model. */
+const QUOTA_HELD = "⏸";
 
 /** How long a session with background tasks may stay silent before it is closed anyway. */
 const BACKGROUND_HOLD_MS = 3 * 60 * 60_000;
@@ -132,7 +137,8 @@ export class TopicSession {
         ? fetchCodexPlanLimits()
         : this.provider === "antigravity" ? fetchAntigravityPlanLimits() : fetchPlanLimits(this.live),
       async () => {
-        if (this.closed || this.turnActive) return false;
+        if (this.closed) return false;
+        if (this.turnActive) return null;
         touch(this.threadId);
         return await this.agent.retryQuota?.() ?? false;
       },
@@ -417,6 +423,34 @@ export class TopicSession {
     void setPhase(this.threadId, "idle");
   }
 
+  /**
+   * Another topic of this provider hit the subscription limit while this one
+   * had background work out. That work most likely died on the same limit and
+   * reports back, if at all, into a CLI that won't answer until it recovers —
+   * so wait for the reset here too and continue then.
+   */
+  joinQuotaWait(provider: Provider, resetsAt: string | null): void {
+    if (provider !== this.provider || this.closed || this.turnActive || this.quota.pending) return;
+    if (!(this.agent.backgroundTasks ?? 0) || !this.agent.queueQuotaContinuation?.()) return;
+    void this.quota.offer(
+      "⚠️ Subscription usage limit reached in another topic while this one had background work running; it has likely stopped on the limit too.",
+      resetsAt,
+      { passive: true },
+    ).catch(err => console.warn(`[quota:${this.threadId}] joining the wait failed:`, String(err)));
+  }
+
+  /** Pick a wait back up after a bot restart, with a continuation of the native session. */
+  restoreQuotaWait(wait: QuotaWait): void {
+    if (this.closed || this.quota.pending) return;
+    if (!this.agent.queueQuotaContinuation?.()) {
+      setQuotaWait(this.threadId, null);
+      return;
+    }
+    this.armIdleTimer();
+    void this.quota.offer(wait.failure, wait.resetsAt, { messageId: wait.messageId })
+      .catch(err => console.warn(`[quota:${this.threadId}] restoring the wait failed:`, String(err)));
+  }
+
   /** Work is in flight that no amount of silence should be read as abandonment. */
   get busy(): boolean {
     return this.turnActive || this.sideTurns > 0 || (this.agent.backgroundTasks ?? 0) > 0
@@ -532,10 +566,14 @@ export class TopicSession {
 
     const quotaFailure = !compactTurn && !result.ok && !result.stopped && !this.closed && this.provider !== "openrouter"
       && this.turnInputVersion === this.inputVersion && isQuotaFailure(result.failure);
+    // Under a limit the CLI still runs the turns its background tasks start,
+    // answering them with synthetic text and calling that success. The task
+    // hasn't resumed until the model itself answers.
+    const quotaHeld = !quotaFailure && this.quota.pending && result.ok && result.progressed === false;
     // The agent stayed silent — fall back to whatever text the turn produced,
     // rather than leaving the topic with nothing but a summary. A compaction
     // turn has no answer; its text is the CLI's own command output.
-    if (result.sent === 0 && !quotaFailure && !compactTurn) {
+    if (result.sent === 0 && !quotaFailure && !quotaHeld && !compactTurn) {
       if (result.awaitingTasks) {
         // "Waiting for the build." The CLI will start another turn when the
         // task reports back; hold the text until the work winds down.
@@ -550,8 +588,14 @@ export class TopicSession {
       this.deferredReply = "";
       this.out.clear();
     }
-    if (quotaFailure) await this.quota.offer(result.failure!, result.quotaResetsAt);
-    else {
+    if (quotaFailure) {
+      await this.quota.offer(result.failure!, result.quotaResetsAt);
+      spreadQuota(this, result.quotaResetsAt ?? null);
+    } else if (quotaHeld) {
+      // The retry may have spent the queued continuation on this very turn.
+      this.agent.queueQuotaContinuation?.();
+      this.quota.hold();
+    } else {
       this.quota.clear(result.ok ? "Task resumed." : "Turn ended.");
       if (result.failure && !result.recoveringCapacity) await this.out.sendText(result.failure);
     }
@@ -565,7 +609,7 @@ export class TopicSession {
         : this.provider === "claude"
           ? [this.claudeWeeklyPart()].filter((p): p is string => p !== null)
           : [])];
-    const marker = turnMarker(result.ok && !result.failure, result.stopped);
+    const marker = quotaHeld ? QUOTA_HELD : turnMarker(result.ok && !result.failure, result.stopped);
     const summary = (mark: string) => summarize(
       mark,
       status,
@@ -734,6 +778,22 @@ export async function capacityRetrySettingsChanged(): Promise<void> {
 export function anyLiveQuery(): Query | null {
   for (const s of live.values()) if (s.live) return s.live;
   return null;
+}
+
+function spreadQuota(source: TopicSession, resetsAt: string | null): void {
+  for (const s of live.values()) if (s !== source) s.joinQuotaWait(source.provider, resetsAt);
+}
+
+/** Bring back the subscription-limit waits a previous bot process left behind. */
+export function restoreQuotaWaits(bot: Bot): void {
+  for (const { threadId, wait } of quotaWaits()) {
+    const topic = getTopic(threadId);
+    if (!topic || topic.status !== "active" || !["claude", "codex"].includes(topic.provider)) {
+      setQuotaWait(threadId, null);
+      continue;
+    }
+    sessionFor(bot, topic).restoreQuotaWait(wait);
+  }
 }
 
 /** Drop the registry entry without touching the session itself. */

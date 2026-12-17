@@ -74,6 +74,12 @@ export class CodexAgentSession implements AgentSession {
     return true;
   }
 
+  queueQuotaContinuation(): boolean {
+    if (this.closed || !this.settings.sessionId) return false;
+    this.quotaInput = { text: QUOTA_CONTINUATION, images: [] };
+    return true;
+  }
+
   async answerQuestion(messageId: number, input: AgentInput): Promise<boolean> {
     return this.questions.answer(messageId, this.settings.sessionId, input);
   }

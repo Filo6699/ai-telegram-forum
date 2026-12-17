@@ -102,5 +102,12 @@ Accepted requests continue from their existing history; requests rejected before
 acceptance retain their original input and attachments. If account limits are
 unavailable, it tries the task every 20 minutes (or at a provider reset hint).
 Another quota rejection keeps the wait active without another button press.
-**Stop**, `/stop`, new user input, session shutdown, or a bot restart cancels
-the wait. Waiting topics are kept alive and excluded from idle-topic deletion.
+So does a turn Claude Code runs by itself under the limit, such as a background
+task reporting back and getting only a synthetic reply: the task counts as
+resumed only once the model itself answers. The continuation asks the agent to
+check its background agents and shells and restart the ones the limit stopped.
+When one topic hits the limit, other topics of the same provider with background
+work running wait for the reset too, if the limit applies to their model.
+**Stop**, `/stop`, new user input, or session shutdown cancels the wait. A bot
+restart doesn't: waits are saved and picked up again on startup. Waiting topics
+are kept alive and excluded from idle-topic deletion.
