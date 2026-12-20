@@ -7,6 +7,7 @@ import type { Model } from "../../config/model.ts";
 import { authorizeTool } from "../../telegram/permission.ts";
 import { TG_SEND_TOOL, TG_SYSTEM_PROMPT, type TgChannel } from "../../telegram/tg-tools.ts";
 import type { Usage } from "../../sessions/usage.ts";
+import { getAutoCompactWindow } from "../../storage/db.ts";
 
 /** Tools the agent may use without asking. Talking to the user is never gated. */
 export const autoAllowed = [...cfg.allowedTools, TG_SEND_TOOL];
@@ -66,6 +67,8 @@ export function queryOptions(opts: {
       CLAUDE_CODE_SILENT_TURN_REMINDER: "0",
     } as Record<string, string>,
     ...(opts.resume ? { resume: opts.resume } : {}),
+    // A per-topic window (/autocompact) rides in the session-scoped flag layer.
+    ...autoCompactSettings(opts.threadId),
     ...permissionOptions(opts.bot, opts.threadId),
   };
 }
@@ -92,4 +95,10 @@ export function readUsage(msg: any): Usage {
     costUsd: typeof msg.total_cost_usd === "number" ? msg.total_cost_usd : null,
     cumulative: true,
   };
+}
+
+/** Flag settings for a topic's own auto-compact window; empty when it has none. */
+export function autoCompactSettings(threadId: number): Pick<Options, "settings"> {
+  const tokens = getAutoCompactWindow(threadId);
+  return tokens ? { settings: { autoCompactWindow: tokens } } : {};
 }

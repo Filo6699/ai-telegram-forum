@@ -262,6 +262,18 @@ export class TopicSession {
     void this.applySettings();
   }
 
+  /**
+   * Re-send the topic's settings after a stored one changed outside this class
+   * (/autocompact). Like the other setters, a running turn picks it up after.
+   */
+  refreshSettings(): void {
+    if (this.turnActive) {
+      this.settingsDirty = true;
+      return;
+    }
+    void this.applySettings();
+  }
+
   /** Apply a complete preset at once, without exposing an intermediate state. */
   setSettings(settings: ModelSettings): void {
     const next = cloneSettings(settings);

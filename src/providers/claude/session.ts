@@ -1,5 +1,6 @@
 import { getSessionInfo, query, type EffortLevel as ClaudeEffortLevel, type Query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { queryOptions, readUsage } from "./options.ts";
+import { getAutoCompactWindow } from "../../storage/db.ts";
 import { defaultModel } from "../../config/model.ts";
 import { TG_SEND_TOOL } from "../../telegram/tg-tools.ts";
 import type { AgentInput, AgentSession, AgentSessionOptions, AgentSettings, AgentSideResult } from "../../sessions/types.ts";
@@ -158,6 +159,7 @@ export class ClaudeAgentSession implements AgentSession {
     try {
       await this.q.applyFlagSettings({
         effortLevel: settings.effort as ClaudeEffortLevel | null,
+        autoCompactWindow: getAutoCompactWindow(this.opts.threadId),
       });
     } catch (err) {
       console.warn(`[effort] applying to topic ${this.opts.threadId} failed:`, String(err));

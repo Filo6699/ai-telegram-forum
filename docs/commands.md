@@ -31,6 +31,10 @@ remain commands.
   summary shows the context size before and after (`🗜 152.3k→18.1k`).
   Automatic compactions in the middle of a turn appear the same way. Codex
   knows the size before only if this bot process saw an earlier turn.
+- `/autocompact` — this topic's own auto-compact window, Claude only:
+  `/autocompact 800k` (100k–1M tokens), `/autocompact auto` hands it back to
+  Claude's settings, no argument shows it. It applies to the running session
+  and survives restarts; other topics keep the global setting.
 - `/usage` — show usage and available plan limits. In the launcher, show totals
   across retained topics. Codex token counts are read from native session logs,
   including spawned agents; adopted sessions include their terminal history.

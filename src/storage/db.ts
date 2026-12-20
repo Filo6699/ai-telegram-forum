@@ -34,6 +34,8 @@ export interface Topic {
   service_tier: ServiceTier;
   /** Full OpenRouter preset/model settings; absent for other providers. */
   openrouter_settings: OpenRouterSettings | null;
+  /** Claude auto-compact window for this topic, in tokens; null = the CLI's own setting. */
+  auto_compact_window: number | null;
   status: TopicStatus;
   /** The mark last put in front of the topic's name; null = never set. */
   mood: TopicMood | null;
@@ -128,6 +130,7 @@ for (const col of [
   "cum_cost REAL",
   "mood TEXT",
   "quota_wait TEXT",
+  "auto_compact_window INTEGER",
 ]) {
   try {
     db.exec(`ALTER TABLE topics ADD COLUMN ${col}`);
@@ -153,6 +156,8 @@ const stmts = {
   ),
   setEffort: db.prepare("UPDATE topics SET effort = ? WHERE thread_id = ?"),
   setModel: db.prepare("UPDATE topics SET model = ? WHERE thread_id = ?"),
+  setAutoCompactWindow: db.prepare("UPDATE topics SET auto_compact_window = ? WHERE thread_id = ?"),
+  getAutoCompactWindow: db.prepare("SELECT auto_compact_window FROM topics WHERE thread_id = ?"),
   setModelSettings: db.prepare(
     "UPDATE topics SET model = ?, effort = ?, service_tier = ?, openrouter_settings = ? WHERE thread_id = ?",
   ),
@@ -296,6 +301,16 @@ export function setDefaultProgress(value: Progress): void {
 
 export function setModel(threadId: number, model: Model): void {
   stmts.setModel.run(model, threadId);
+}
+
+/** Per-topic Claude auto-compact window in tokens; null hands the choice back to the CLI. */
+export function setAutoCompactWindow(threadId: number, tokens: number | null): void {
+  stmts.setAutoCompactWindow.run(tokens, threadId);
+}
+
+export function getAutoCompactWindow(threadId: number): number | null {
+  const row = stmts.getAutoCompactWindow.get(threadId) as { auto_compact_window: number | null } | undefined;
+  return row?.auto_compact_window ?? null;
 }
 
 /** Apply a complete set of settings, such as a preset, as one persisted change. */

@@ -47,6 +47,7 @@ import {
   type LaunchChoice,
 } from "../telegram/presets.ts";
 import { cloneSettings, NO_SETTINGS, type ModelSettings, type Preset } from "../config/presets.ts";
+import { parseCompactWindow } from "../config/compact-window.ts";
 import {
   asServiceTier,
   serviceTierGroup,
@@ -88,6 +89,7 @@ import {
   setCapacityRetryMinutes,
   setEffort,
   setModel,
+  setAutoCompactWindow,
   setStatus,
   totals,
   codexUsageTopics,
@@ -523,6 +525,27 @@ async function handleCommand(
     if (!t) return;
     const note = await sessionFor(bot, t).compact(args.trim());
     if (note) await replySilently(ctx, note, { message_thread_id: thread });
+    return;
+  }
+
+  if (cmd === "/autocompact") {
+    const t = thread !== undefined && !isLauncher(thread) ? getTopic(thread) : undefined;
+    const reply = (text: string) => replySilently(ctx, text, { message_thread_id: thread });
+    if (!t) return void await reply("⚠️ run this inside a session topic, not here.");
+    if (t.provider !== "claude") return void await reply("⚠️ /autocompact is only for Claude topics.");
+    const arg = args.trim();
+    if (!arg) {
+      return void await reply(t.auto_compact_window
+        ? `🗜 auto-compact window: ${fmtTokens(t.auto_compact_window)} tokens. /autocompact auto resets it.`
+        : "🗜 auto-compact window: Claude's own setting. Set one with /autocompact 800k (100k–1M).");
+    }
+    const tokens = parseCompactWindow(arg);
+    if (tokens === undefined) return void await reply("⚠️ use /autocompact 800k, /autocompact 600000 or /autocompact auto (100k–1M).");
+    setAutoCompactWindow(t.thread_id, tokens);
+    liveSession(t.thread_id)?.refreshSettings();
+    await reply(tokens
+      ? `🗜 this topic now compacts near ${fmtTokens(tokens)} tokens.`
+      : "🗜 this topic is back on Claude's own auto-compact setting.");
     return;
   }
 
