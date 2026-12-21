@@ -22,9 +22,11 @@ interface Known {
  * they are not in these compact lists.
  */
 const CLAUDE_MODELS: Known[] = [
-  { id: "claude-opus-5-5", label: "Opus 5.5", alias: "opus" },
+  { id: "claude-opus-5-6", label: "Opus 5.6", alias: "opus" },
+  { id: "claude-sonnet-5-6", label: "Sonnet 5.6", alias: "sonnet" },
+  { id: "claude-opus-5-5", label: "Opus 5.5", alias: "opus-5.5" },
   { id: "claude-fable-5-1", label: "Fable 5.1", alias: "fable" },
-  { id: "claude-sonnet-5-5", label: "Sonnet 5.5", alias: "sonnet" },
+  { id: "claude-sonnet-5-5", label: "Sonnet 5.5", alias: "sonnet-5.5" },
   { id: "claude-haiku-5-5", label: "Haiku 5.5", alias: "haiku" },
 ];
 
