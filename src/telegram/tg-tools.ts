@@ -1,5 +1,6 @@
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { FOLD_MIN, type FoldOptions } from "./fold.ts";
 import { resolveOutgoing } from "./media.ts";
 import type { TopicRenderer } from "./render.ts";
 
@@ -105,6 +106,12 @@ export function tgSendDelivered(result: TgSendResult): boolean {
   );
 }
 
+/** TG_FOLD_AFTER: messages longer than this hide their details behind "Show more"; 0 turns folding off. */
+function foldFrom(args: TgSendArgs): { fold?: FoldOptions } {
+  const min = Number(process.env["TG_FOLD_AFTER"] ?? FOLD_MIN);
+  return min > 0 ? { fold: { min, asks: args.needs_user === true } } : {};
+}
+
 /** Provider-neutral Telegram delivery used by the broker and Claude's
  * in-process MCP server. Codex's stdio MCP server is deliberately side-effect
  * free because Codex inherits it into subagents. */
@@ -116,10 +123,11 @@ export async function runTgSend(
   const body = args.text ?? "";
   const paths = args.files ?? [];
   const silent = !args.notify;
+  const fold = foldFrom(args);
   if (!body.trim() && !paths.length) return failure("refused: empty message");
 
   if (!paths.length) {
-    const id = await out.sendText(body, { silent });
+    const id = await out.sendText(body, { silent, ...fold });
     return id === null
       ? failure("delivery failed — Telegram rejected every rendering")
       : text(`sent (id: ${id})`);
@@ -127,7 +135,7 @@ export async function runTgSend(
 
   const { files, errors } = resolveOutgoing(cwd, paths);
   if (!files.length) {
-    const id = body.trim() ? await out.sendText(body, { silent }) : null;
+    const id = body.trim() ? await out.sendText(body, { silent, ...fold }) : null;
     return failure(
       `no file could be attached:\n${errors.join("\n")}` +
         (id !== null ? "\n(the text was sent on its own)" : "") +
@@ -138,7 +146,7 @@ export async function runTgSend(
 
   const { ids, captioned, failed } = await out.sendMedia(files, body, silent);
   if (body.trim() && !captioned) {
-    const id = await out.sendText(body, { silent });
+    const id = await out.sendText(body, { silent, ...fold });
     if (id !== null) ids.push(id);
   }
   const notes = [...errors, ...failed.map((f) => `${f.path}: upload rejected`)];

@@ -1,5 +1,6 @@
 import { type Api, InputFile, type InlineKeyboard } from "grammy";
 import telegramify from "telegramify-markdown";
+import { foldedHtml, type FoldOptions } from "./fold.js";
 import { toTelegramHtml } from "./html.js";
 import type { MediaKind, OutgoingFile } from "./media.js";
 import { flattenTables } from "./tables.js";
@@ -60,12 +61,22 @@ function safeRender(fn: (s: string) => string, raw: string): string | null {
 const safeFormat = (raw: string): string | null =>
   safeRender((s) => telegramify(s, "escape"), raw);
 
+const safeFold = (raw: string, fold: FoldOptions): string | null => {
+  try {
+    return foldedHtml(raw, fold);
+  } catch {
+    return null;
+  }
+};
+
 type Mode = "MarkdownV2" | "HTML" | undefined;
 
 interface SendTextOptions {
   /** Suppress the push sound for immediate, bot-owned UI messages. */
   silent?: boolean;
   replyMarkup?: InlineKeyboard;
+  /** Put the details of a long message behind "Show more". */
+  fold?: FoldOptions;
 }
 
 interface TopicRendererOptions {
@@ -78,8 +89,10 @@ interface TopicRendererOptions {
  * truncated — cutting mid-escape or mid-tag is exactly what breaks the parse;
  * an overflowing rendering is skipped in favour of the next tier.
  */
-function tiers(raw: string): Array<{ text: string | null; mode: Mode }> {
+function tiers(raw: string, fold?: FoldOptions): Array<{ text: string | null; mode: Mode }> {
   return [
+    // Only HTML can hide a part of the message; refused, it goes out unfolded.
+    ...(fold ? [{ text: safeFold(raw, fold), mode: "HTML" as const }] : []),
     { text: safeFormat(raw), mode: "MarkdownV2" },
     { text: safeRender(toTelegramHtml, raw), mode: "HTML" },
     { text: raw.slice(0, TG_LIMIT), mode: undefined },
@@ -191,7 +204,7 @@ export class TopicRenderer {
 
   /** Send one chunk. Returns its message id, or null if every tier failed. */
   private async sendOne(raw: string, opts: SendTextOptions): Promise<number | null> {
-    for (const { text, mode } of tiers(raw)) {
+    for (const { text, mode } of tiers(raw, opts.fold)) {
       if (!text || (mode && text.length > TG_LIMIT)) continue;
       // A 429 says nothing about the rendering: wait it out and retry the same
       // tier, rather than degrading a message that would have arrived fine.
