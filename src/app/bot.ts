@@ -73,6 +73,7 @@ import {
   type Provider,
 } from "../config/provider.ts";
 import { startSweep } from "./sweep.ts";
+import { asksProgress, readProgress } from "../telegram/session-progress.ts";
 import { startTopicStatus } from "../telegram/topic-status.ts";
 import { startLaunchQueue } from "./launch-queue.ts";
 import { RejectedMessage, startMessageQueue } from "./message-queue.ts";
@@ -1128,8 +1129,38 @@ bot.on("message", async (ctx, next) => {
 
 bot.on("message:text", async (ctx) => {
   if (!mine(ctx)) return;
+  if (await progressAnswered(ctx, ctx.message.text)) return;
   await route(ctx, ctx.message.text, []);
 });
+
+/**
+ * "Status?" while the agent works is answered from its transcript by
+ * PROGRESS_COMMAND: the agent neither stops nor spends a turn on it. An idle
+ * agent gets the message itself, and so does a working one when the program
+ * has nothing to say.
+ */
+async function progressAnswered(ctx: any, text: string): Promise<boolean> {
+  const thread: number | undefined = ctx.message.message_thread_id;
+  const source = cfg.progressCommand;
+  if (!source || thread === undefined || isLauncher(thread) || !asksProgress(text, source.words)) return false;
+  const session = liveSession(thread);
+  const id = getTopic(thread)?.session_id;
+  if (!session?.busy || !id) return false;
+  const extra = {
+    message_thread_id: thread,
+    reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true },
+  };
+  const wait = await replySilently(ctx, "👀 …", extra).catch(() => null);
+  // Not awaited: the topic's next message must not queue behind the program.
+  void readProgress(source, id).then(async (said) => {
+    if (!said) {
+      if (wait) await ctx.api.deleteMessage(ctx.chat.id, wait.message_id).catch(() => {});
+      await route(ctx, text, []);
+    } else if (wait) await ctx.api.editMessageText(ctx.chat.id, wait.message_id, said);
+    else await replySilently(ctx, said, extra);
+  }).catch((err) => console.warn("[progress] answering failed:", String(err)));
+  return true;
+}
 
 // Premium clients can send block-formatted messages that carry no `text`.
 bot.on("message", async (ctx, next) => {

@@ -71,6 +71,7 @@ export function buildConfig(settings: Settings, env: Record<string, string | und
     inboxPath: settings.INBOX_PATH,
     launchQueuePath: settings.LAUNCH_QUEUE_PATH,
     messageQueuePath: settings.MESSAGE_QUEUE_PATH,
+    progressCommand: settings.PROGRESS_COMMAND,
     transcription,
     pidPath: env.PID_PATH ?? "./data/bot.pid",
   };

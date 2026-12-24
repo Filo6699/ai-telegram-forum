@@ -51,6 +51,15 @@ export const settingsSchema = z.strictObject({
   // Messages other programs on this machine type into an existing topic
   // (the «Оракул» panel), as if the user had sent them in Telegram.
   MESSAGE_QUEUE_PATH: text.default("./data/message-queue"),
+  // A program that tells where a session stands without asking its agent: it
+  // prints the text to show. {session} in the command is the session id. While
+  // a turn runs, a message that is just one of the words gets this answer, and
+  // the live line of a long turn starts with the first line of the short form.
+  PROGRESS_COMMAND: z.strictObject({
+    command: z.array(text).min(1),
+    words: z.array(text).default(["status"]),
+    line: z.array(text).default(["--line"]),
+  }).optional(),
   // Voice and video notes become text through an OpenAI-compatible
   // transcription server. Off unless enabled; the key lives in .env.
   TRANSCRIPTION: z.strictObject({

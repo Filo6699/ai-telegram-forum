@@ -53,3 +53,27 @@ instead, quietly: the live session ends and the bot marks the topic closed,
 but nothing is posted to Telegram, the Telegram topic stays open and its title
 keeps its mark (the owner has already moved on). The transcript stays; writing
 in the topic again resumes the session.
+
+## Answer "status?" without the agent
+
+Asking a busy agent how far it is costs a turn over its whole context, and the
+answer waits for the step it is on. A program that can tell from the transcript
+does it better. Name it in `config.json`:
+
+```json
+"PROGRESS_COMMAND": {
+  "command": ["/path/to/program", "progress", "{session}"],
+  "words": ["status", "статус"],
+  "line": ["--line"]
+}
+```
+
+`{session}` becomes the session id, and what the program prints is the answer.
+While a turn runs, a message that is just one of the `words` (case and
+punctuation aside) gets that answer and never reaches the agent. An idle agent
+still gets the message itself, and so does a busy one when the program fails or
+prints nothing.
+
+After five minutes the live line of a turn also starts with the progress: the
+first line of the program's output with the `line` arguments added, refreshed
+every ten minutes at most. Without `PROGRESS_COMMAND` nothing changes.

@@ -43,6 +43,7 @@ import type { Provider } from "../config/provider.ts";
 import { compactMs, fmtTokens, humanMs } from "../shared/fmt.ts";
 import { clearPermissions, denyPending } from "../telegram/permission.ts";
 import { TopicRenderer } from "../telegram/render.ts";
+import { progressLine } from "../telegram/session-progress.ts";
 import { TurnStatus } from "../telegram/status.ts";
 import { createTgChannel } from "../telegram/tg-tools.ts";
 import { markAsked, markHeard, retitle, setPhase } from "../telegram/topic-status.ts";
@@ -651,7 +652,17 @@ export class TopicSession {
     }
   }
 
+  /** What the live line says besides the tools: the progress of a long turn, then what the provider reports. */
   private statusDetail(): (() => Promise<string | null>) | undefined {
+    const provider = this.providerDetail();
+    if (!cfg.progressCommand) return provider;
+    const progress = progressLine(cfg.progressCommand, () => this.sessionId, {
+      changed: () => this.status?.detailChanged(),
+    });
+    return async () => [progress(), await provider?.()].filter(Boolean).join(" · ") || null;
+  }
+
+  private providerDetail(): (() => Promise<string | null>) | undefined {
     if (this.provider === "codex") {
       return () => codexWeeklyPart(this.sessionId, this.turnWeeklyBaseline, this.turnServiceTier);
     }
