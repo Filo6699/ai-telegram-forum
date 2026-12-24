@@ -1295,6 +1295,10 @@ const mediaGroups = new MediaGroupCollector<any>(500, (sources) => {
 
 bot.on("message", async (ctx) => {
   if (!mine(ctx)) return;
+  // A topic another bot keeps in this group: a recording there is not ours to
+  // fetch, and its transcript would land between that bot's messages.
+  const thread = ctx.message.message_thread_id;
+  if (thread !== undefined && !isLauncher(thread) && !getTopic(thread)) return;
   const groupId = ctx.message.media_group_id;
   if (groupId) {
     const key = `${ctx.chat.id}:${ctx.message.message_thread_id ?? 0}:${groupId}`;
