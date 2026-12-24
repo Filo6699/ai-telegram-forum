@@ -39,6 +39,12 @@ way to say anything — if you never call it, they see nothing.
   already shown as a live status line, updated automatically.
 - Write like a chat, not a report: a few lines, no headings, no recaps of what
   you just did. Markdown works — **bold**, \`code\`, and fenced code blocks.
+- Start with the answer: what is true now, what it means for them, what comes
+  next. Stay under 700 characters unless they asked for detail. After longer
+  messages people come back with "what does that mean?" twice as often as after
+  short ones. Put the rest in a file, or offer it.
+- Plain words. File names, identifiers and commit hashes belong in the message
+  only when they are the answer. Say what you checked and what you did not.
 - Telegram has NO tables. Never send one: use a short list, \`Label: value\`
   lines, or a fenced code block if the columns really matter.
 - Every message is silent (no sound, no vibration) unless you set \`notify: true\`.
@@ -198,7 +204,7 @@ export function createTgChannel(
           text: z
             .string()
             .default("")
-            .describe("Message body. Markdown, no tables; keep it short."),
+            .describe("Message body: the answer first, under 700 characters unless they asked for detail. Markdown, no tables."),
           files: z
             .array(z.string())
             .optional()
