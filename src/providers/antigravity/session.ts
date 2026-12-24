@@ -14,7 +14,7 @@ import { zeroUsage, type Usage } from "../../sessions/usage.ts";
 import { authorizeTool, clearPermissions, denyPending } from "../../telegram/permission.ts";
 import {
   TG_ATTACHMENT_FAILURE_GUIDANCE,
-  TG_SYSTEM_PROMPT,
+  tgSystemPrompt,
   tgSendDelivered,
   type TgSendArgs,
 } from "../../telegram/tg-tools.ts";
@@ -186,7 +186,7 @@ export class AntigravityAgentSession implements AgentSession {
         ...params,
         // The Telegram contract rides on Antigravity's documented system
         // prompt extension, and is stored with the session for later resumes.
-        _meta: { antigravity: { systemPrompt: { append: TG_SYSTEM_PROMPT } } },
+        _meta: { antigravity: { systemPrompt: { append: tgSystemPrompt(cfg.figures) } } },
       });
       id = created.sessionId;
       this.sessionId = id;

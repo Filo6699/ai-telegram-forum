@@ -5,7 +5,7 @@ import { cfg } from "../../config/env.ts";
 import type { Effort } from "../../config/effort.ts";
 import type { Model } from "../../config/model.ts";
 import { authorizeTool } from "../../telegram/permission.ts";
-import { TG_SEND_TOOL, TG_SYSTEM_PROMPT, type TgChannel } from "../../telegram/tg-tools.ts";
+import { TG_SEND_TOOL, tgSystemPrompt, type TgChannel } from "../../telegram/tg-tools.ts";
 import type { Usage } from "../../sessions/usage.ts";
 import { getAutoCompactWindow } from "../../storage/db.ts";
 
@@ -53,7 +53,7 @@ export function queryOptions(opts: {
     // settings and the model, which is the default we advertise.
     ...(opts.effort ? { effort: opts.effort as ClaudeEffortLevel } : {}),
     mcpServers: { tg: opts.channel.server },
-    systemPrompt: { type: "preset", preset: "claude_code", append: TG_SYSTEM_PROMPT },
+    systemPrompt: { type: "preset", preset: "claude_code", append: tgSystemPrompt(cfg.figures) },
     stderr: opts.onStderr,
     // The SDK would stamp every record with `entrypoint: "sdk-ts"`, and the CLI's
     // /resume picker hides those — a topic's session would be invisible in the

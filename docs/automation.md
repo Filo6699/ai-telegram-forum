@@ -77,3 +77,26 @@ prints nothing.
 After five minutes the live line of a turn also starts with the progress: the
 first line of the program's output with the `line` arguments added, refreshed
 every ten minutes at most. Without `PROGRESS_COMMAND` nothing changes.
+
+## Draw charts, diagrams and tables
+
+Telegram shows none of these, and an agent that can't draw falls back to walls
+of numbers. A program of yours can do it. Name it in `config.json`:
+
+```json
+"FIGURES": {
+  "command": ["/path/to/program", "--dir", "{dir}"],
+  "prompt": "- A fenced `chart` or `mermaid` block in `text` arrives as a picture. …"
+}
+```
+
+A message with a `chart` or `mermaid` block, or a table of three or more
+columns, goes to the program on stdin. It writes the pictures into `{dir}` and
+prints JSON: `rest` is the text without the blocks it drew, `files` the pictures
+in order, `errors` what is wrong with a block. The pictures go out with the rest
+of the text as their caption, and `{dir}` is removed. With `errors` nothing is
+sent: the agent reads them, fixes the block and sends again. When the program
+fails or prints nothing usable, the message goes out as it is.
+
+`prompt` replaces the "no tables" rule in the agent's instructions, so describe
+there which blocks it may write. Without `FIGURES` nothing changes.

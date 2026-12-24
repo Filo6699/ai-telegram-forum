@@ -60,6 +60,14 @@ export const settingsSchema = z.strictObject({
     words: z.array(text).default(["status"]),
     line: z.array(text).default(["--line"]),
   }).optional(),
+  // A program that draws what Telegram can't show: it reads a message with
+  // charts, diagrams or tables on stdin and prints {"rest", "files", "errors"}.
+  // {dir} in the command is a folder for the pictures. `prompt` replaces the
+  // "no tables" rule and tells the agent which blocks to write.
+  FIGURES: z.strictObject({
+    command: z.array(text).min(1),
+    prompt: text,
+  }).optional(),
   // Voice and video notes become text through an OpenAI-compatible
   // transcription server. Off unless enabled; the key lives in .env.
   TRANSCRIPTION: z.strictObject({

@@ -1,5 +1,6 @@
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { drawFigures, type FigureCommand } from "./figures.ts";
 import { FOLD_MIN, type FoldOptions } from "./fold.ts";
 import { resolveOutgoing } from "./media.ts";
 import type { TopicRenderer } from "./render.ts";
@@ -70,6 +71,13 @@ way to say anything — if you never call it, they see nothing.
 - If an attachment fails, tell the user immediately. Do not split the files or
   retry them in smaller batches to work around the failure.`;
 
+const NO_TABLES = `- Telegram has NO tables. Never send one: use a short list, \`Label: value\`
+  lines, or a fenced code block if the columns really matter.`;
+
+/** The contract as this setup keeps it: with FIGURES the agent may draw, and learns how. */
+export const tgSystemPrompt = (figures?: FigureCommand): string =>
+  figures ? TG_SYSTEM_PROMPT.replace(NO_TABLES, () => figures.prompt.trim()) : TG_SYSTEM_PROMPT;
+
 export interface TgChannel {
   server: ReturnType<typeof createSdkMcpServer>;
   /** Deliver a message from the owning top-level session. */
@@ -122,6 +130,24 @@ function foldFrom(args: TgSendArgs): { fold?: FoldOptions } {
  * in-process MCP server. Codex's stdio MCP server is deliberately side-effect
  * free because Codex inherits it into subagents. */
 export async function runTgSend(
+  out: TopicRenderer,
+  cwd: string,
+  args: TgSendArgs,
+  figures?: FigureCommand,
+): Promise<ReturnType<typeof text> | ReturnType<typeof failure>> {
+  const drawn = figures ? await drawFigures(figures, args.text ?? "") : null;
+  if (!drawn) return deliver(out, cwd, args);
+  try {
+    if (drawn.errors.length) {
+      return failure(`nothing was sent, a picture can't be drawn: ${drawn.errors.join("; ")}\nFix the block and send the message again.`);
+    }
+    return await deliver(out, cwd, { ...args, text: drawn.rest, files: [...drawn.files, ...(args.files ?? [])] });
+  } finally {
+    drawn.done();
+  }
+}
+
+async function deliver(
   out: TopicRenderer,
   cwd: string,
   args: TgSendArgs,
@@ -179,11 +205,12 @@ export function createTgChannel(
   out: TopicRenderer,
   cwd: string,
   onDelivered?: (args: TgSendArgs) => void,
+  figures?: FigureCommand,
 ): TgChannel {
   let sent = 0;
 
   const send = async (args: TgSendArgs): Promise<TgSendResult> => {
-    const result = await runTgSend(out, cwd, args);
+    const result = await runTgSend(out, cwd, args, figures);
     if (tgSendDelivered(result)) {
       sent++;
       onDelivered?.(args);

@@ -4,7 +4,7 @@ import type { Effort } from "../../config/effort.ts";
 import type { ImagePart } from "../../telegram/media.ts";
 import type { Model } from "../../config/model.ts";
 import type { ServiceTier } from "../../config/service-tier.ts";
-import { TG_SYSTEM_PROMPT } from "../../telegram/tg-tools.ts";
+import { tgSystemPrompt } from "../../telegram/tg-tools.ts";
 
 export interface CodexInput {
   text: string;
@@ -58,8 +58,9 @@ const appServerConfig = (opts: {
 });
 
 function codexTelegramInstructions(sourceSessionId?: string | null): string {
-  if (!sourceSessionId) return TG_SYSTEM_PROMPT;
-  return `${TG_SYSTEM_PROMPT}\n\nThis Telegram session is a persistent native Codex fork of terminal session ${sourceSessionId}.
+  const contract = tgSystemPrompt(cfg.figures);
+  if (!sourceSessionId) return contract;
+  return `${contract}\n\nThis Telegram session is a persistent native Codex fork of terminal session ${sourceSessionId}.
 The inherited history is a snapshot; the original terminal session and this fork now have independent conversations but share the same project files.
 The telegramify handoff in inherited history has already been completed. Do not repeat it or create another fork unless the user explicitly asks again in a new message here.
 In your first reply in this Telegram fork, briefly tell the user in their language that this is a fork and the original session remains in the terminal. Do not repeat this notice in subsequent replies.`;

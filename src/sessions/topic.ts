@@ -147,7 +147,7 @@ export class TopicSession {
     );
     const channel = createTgChannel(this.out, cwd, (args) => {
       if (args.needs_user) markAsked(threadId);
-    });
+    }, cfg.figures);
     this.agent = createAgentSession({
       bot,
       threadId,
