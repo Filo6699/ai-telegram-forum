@@ -149,7 +149,8 @@ function settle(threadId: number, delay = settleMs): Promise<void> {
     settling.delete(threadId);
     void enqueue(threadId, () => sync(threadId)).then(resolve);
   }, delay);
-  timer.unref();
+  // An immediate sync is also awaited by the startup sweep.
+  if (delay > 0) timer.unref();
   settling.set(threadId, { timer, done, resolve: resolve! });
   return done;
 }
