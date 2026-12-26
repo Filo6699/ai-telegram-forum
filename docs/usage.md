@@ -29,6 +29,10 @@ images; other attachments are saved locally and passed as file paths. The agent
 can send screenshots, documents, and other files back. A live status message
 shows tool activity while it works.
 
+When Codex is working, follow-up text and images are submitted to its active
+turn without interrupting it. If the turn has already ended or the topic is
+running a standalone `/compact`, the follow-up starts the next turn.
+
 ## Voice messages
 
 Voice messages and video notes reach the agent as files unless you turn on
@@ -73,4 +77,4 @@ are never filled with a suggested choice. A reply to an expired request is sent
 as conversation context, with a notice that the original request has closed.
 Native questions appear even with `/progress off`; they are separate from
 permission approvals. Replies to other messages include the quoted message as
-context. Ordinary messages continue to queue for Codex's next turn.
+context.

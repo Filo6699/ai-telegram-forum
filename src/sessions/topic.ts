@@ -67,8 +67,8 @@ const BACKGROUND_HOLD_MS = 3 * 60 * 60_000;
  * One live Agent SDK session per topic.
  *
  * Claude is fed by an async iterator that stays open between turns, so a new
- * message reaches it at its next step. Codex queues ordinary messages for its
- * next turn; replies to native asynchronous questions can steer its active turn.
+ * message reaches it at its next step. Codex steers the active turn through
+ * app-server and starts another turn if the current one has already ended.
  *
  * The child process is kept only while the topic is warm — after
  * `SESSION_IDLE_MINUTES` of silence it is shut down, and the next message

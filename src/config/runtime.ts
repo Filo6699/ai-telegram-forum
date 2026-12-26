@@ -48,6 +48,7 @@ export function buildConfig(settings: Settings, env: Record<string, string | und
     provider: settings.PROVIDER,
     claudeModel: settings.CLAUDE_MODEL,
     codexModel: settings.CODEX_MODEL,
+    codexContextWindow: settings.CODEX_CONTEXT_WINDOW,
     codexEffort: settings.CODEX_EFFORT,
     antigravityCommand: settings.ANTIGRAVITY_COMMAND,
     antigravityModel: settings.ANTIGRAVITY_MODEL,

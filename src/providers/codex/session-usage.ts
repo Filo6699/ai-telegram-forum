@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { createInterface } from "node:readline";
+import { stat } from "node:fs/promises";
 import { codexRequest } from "./app-server.ts";
 import { backfillCodexTurnTier, codexTurnTiers } from "../../storage/db.ts";
 import {
@@ -18,6 +18,13 @@ interface ThreadReadResult {
 }
 
 const rolloutPaths = new Map<string, string>();
+const rolloutReads = new Map<string, Promise<string[]>>();
+const rolloutCache = new Map<string, { dev: number; ino: number; offset: number; lines: string[] }>();
+const MAX_CACHED_ROLLOUTS = 64;
+
+export function rememberCodexRolloutPath(sessionId: string, path: string | null | undefined): void {
+  if (path) rolloutPaths.set(sessionId, path);
+}
 
 interface TokenUsage extends CodexTokenBreakdown {
   total_tokens?: number;
@@ -183,6 +190,58 @@ class SessionUsageParser {
   }
 }
 
+const usageMarker = /"(?:session_meta|turn_context|token_count|CollabAgentToolCall)"/;
+
+function couldContainUsage(prefix: string): boolean {
+  // Most of a large rollout is tool output and compaction checkpoints. Those
+  // may themselves quote token_count JSON, so filter by the record envelope.
+  const type = /^\{"timestamp":"[^"]+","type":"([^"]+)"/.exec(prefix)?.[1];
+  return !type || type === "event_msg" || type === "turn_context" || type === "session_meta";
+}
+
+async function refreshUsageLines(path: string): Promise<string[]> {
+  const { dev, ino, size } = await stat(path);
+  let cached = rolloutCache.get(path);
+  if (!cached || cached.dev !== dev || cached.ino !== ino || cached.offset > size) {
+    cached = { dev, ino, offset: 0, lines: [] };
+  }
+  if (cached.offset < size) {
+    const input = createReadStream(path, { start: cached.offset, end: size - 1, highWaterMark: 256 * 1024 });
+    const added: string[] = [];
+    let parts: Buffer[] | null = [];
+    let readOffset = cached.offset;
+    let completeOffset = cached.offset;
+    for await (const chunk of input) {
+      let start = 0;
+      while (start < chunk.length) {
+        const newline = chunk.indexOf(10, start);
+        const end = newline === -1 ? chunk.length : newline;
+        if (parts?.length === 0 && !couldContainUsage(chunk.toString("utf8", start, Math.min(start + 128, end)))) {
+          parts = null;
+        }
+        if (parts) parts.push(chunk.subarray(start, end));
+        if (newline === -1) break;
+        if (parts) {
+          const line = Buffer.concat(parts).toString();
+          if (usageMarker.test(line)) added.push(line);
+        }
+        start = newline + 1;
+        completeOffset = readOffset + start;
+        parts = [];
+      }
+      readOffset += chunk.length;
+    }
+    // Only complete records enter the cache. A partial line is read again
+    // after Codex finishes appending it.
+    cached.lines = cached.lines.concat(added);
+    cached.offset = completeOffset;
+  }
+  rolloutCache.delete(path);
+  rolloutCache.set(path, cached);
+  if (rolloutCache.size > MAX_CACHED_ROLLOUTS) rolloutCache.delete(rolloutCache.keys().next().value!);
+  return cached.lines;
+}
+
 /** Parse all native response usage in one append-only rollout. */
 export function parseCodexRollout(text: string, options: ParseOptions = {}): ParsedCodexRollout {
   const parser = new SessionUsageParser(options);
@@ -203,9 +262,18 @@ export function parseCodexSessionUsage(
 }
 
 async function readRolloutUsage(path: string, options: ParseOptions): Promise<ParsedCodexRollout> {
+  const earlierRead = rolloutReads.get(path);
+  const reading = (async () => {
+    await earlierRead?.catch(() => {});
+    return refreshUsageLines(path);
+  })();
+  rolloutReads.set(path, reading);
   const parser = new SessionUsageParser(options);
-  const lines = createInterface({ input: createReadStream(path), crlfDelay: Infinity });
-  for await (const line of lines) parser.line(line);
+  try {
+    for (const line of await reading) parser.line(line);
+  } finally {
+    if (rolloutReads.get(path) === reading) rolloutReads.delete(path);
+  }
   return {
     usage: parser.result(),
     childThreadIds: parser.childThreadIds(),
@@ -237,9 +305,14 @@ async function rolloutPath(sessionId: string): Promise<string | null> {
   const result = await codexRequest<ThreadReadResult>("thread/read", {
     threadId: sessionId,
     includeTurns: false,
+  }).catch((err) => {
+    // Telegram topics can outlive the local Codex rollout. Their SQLite
+    // totals are still usable, and no attempt to resume is needed for usage.
+    if (err instanceof Error && err.message === `thread not loaded: ${sessionId}`) return null;
+    throw err;
   });
-  const path = result.thread?.path ?? null;
-  if (path) rolloutPaths.set(sessionId, path);
+  const path = result?.thread?.path ?? null;
+  rememberCodexRolloutPath(sessionId, path);
   return path;
 }
 

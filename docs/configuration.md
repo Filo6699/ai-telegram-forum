@@ -47,6 +47,12 @@ native configuration. The old `CODEX_PRESETS`, `CODEX_DEFAULT_PRESET` and
 `OPENROUTER_PRESETS` keys now fail with a hint; `npm run migrate-config`
 converts them when it moves settings out of `.env`.
 
+`CODEX_CONTEXT_WINDOW` optionally sets the native context window in tokens for
+Codex threads opened by the broker. Codex caps the setting at the model's
+supported maximum when the model declares one. Leaving the setting unset
+uses the native defaults. A larger window gives long turns more room before
+compaction, and can increase the context processed per model request.
+
 ## Topic marks
 
 A mark in front of a topic's name shows where its session stands: 🧠 the agent

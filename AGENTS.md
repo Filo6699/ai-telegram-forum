@@ -67,8 +67,9 @@ npm run launch -- --dry-run --prompt "…"  # queue a session from a script or c
   next step — never interrupt a running turn to hand it over, and never add a
   queue in front of it. Anything that shuts a topic down (sweep, idle timeout)
   must go through `endSession`, or the child process is orphaned.
-  Codex queues ordinary mid-turn input for its next turn. Replies to native
-  async questions use app-server `turn/steer` with `expectedTurnId`; structured
+  Codex uses app-server `turn/steer` with `expectedTurnId` for mid-turn
+  messages and replies to native async questions. Input that the server
+  rejects because the turn ended stays queued for the next turn. Structured
   input requests receive a response on their original server request id.
   The topic owns one app-server connection shared by main and side turns.
   Async question bindings survive turns and restarts; pending server requests

@@ -15,6 +15,7 @@ export const settingsSchema = z.strictObject({
   PROVIDER: z.enum(["claude", "codex", "openrouter", "antigravity"]).default("claude"),
   CLAUDE_MODEL: text.default("claude-opus-5-6"),
   CODEX_MODEL: text.default("gpt-5.6-sol"),
+  CODEX_CONTEXT_WINDOW: positive.int().optional(),
   // One block for every agent; each entry names its own provider.
   PRESETS: z.record(z.string(), z.unknown()).optional(),
   DEFAULT_PRESET: text.optional(),

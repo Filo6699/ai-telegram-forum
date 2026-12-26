@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { appendFile, mkdtemp, mkdir, rename, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { CodexAgentSession } from "../src/providers/codex/session.ts";
-import { parseCodexRollout } from "../src/providers/codex/session-usage.ts";
+import { fetchCodexSessionUsage, parseCodexRollout, rememberCodexRolloutPath } from "../src/providers/codex/session-usage.ts";
 import { codexRolloutIndex } from "../src/providers/codex/rollout-index.ts";
 import { estimateCodexWeeklyPercent } from "../src/providers/codex/quota.ts";
 
@@ -78,6 +78,33 @@ test("native headers discover spawned children in active and archived logs, excl
   } finally {
     await rm(home, { recursive: true, force: true });
   }
+});
+
+test("live usage reads new complete records once and handles a replaced rollout", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "codex-usage-tail-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const dir = join(home, "sessions");
+  await mkdir(dir);
+  const id = "growing-session";
+  const path = join(dir, "rollout-growing.jsonl");
+  const header = { type: "session_meta", payload: { id } };
+  const compacted = { timestamp: "2026-12-26T09:00:00Z", type: "compacted", payload: { content: "А".repeat(300_000) } };
+  const records = [header, context, compacted, tokenEvent(response)];
+  await writeFile(path, jsonl(records) + "\n");
+  rememberCodexRolloutPath(id, path);
+  assert.equal((await fetchCodexSessionUsage(id))?.totalTokens, response.total_tokens);
+
+  const next = JSON.stringify(tokenEvent({ ...response, total_tokens: response.total_tokens * 2 }));
+  await appendFile(path, next.slice(0, -1));
+  assert.equal((await fetchCodexSessionUsage(id))?.totalTokens, response.total_tokens);
+  await appendFile(path, next.slice(-1) + "\n");
+  const snapshots = await Promise.all([fetchCodexSessionUsage(id), fetchCodexSessionUsage(id)]);
+  assert.deepEqual(snapshots.map((usage) => usage?.totalTokens), [response.total_tokens * 2, response.total_tokens * 2]);
+
+  const replacement = join(dir, "replacement");
+  await writeFile(replacement, jsonl([...records, { ...compacted, payload: { content: "B".repeat(610_000) } }]) + "\n");
+  await rename(replacement, path);
+  assert.equal((await fetchCodexSessionUsage(id))?.totalTokens, response.total_tokens);
 });
 
 test("app-server turns aggregate all responses and isolate other threads and turns", async () => {

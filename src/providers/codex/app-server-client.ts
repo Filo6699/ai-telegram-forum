@@ -42,8 +42,8 @@ export class CodexAppServerClient {
   private stderr = "";
 
   async start(): Promise<void> {
-    if (this.child) return;
     if (this.starting) return this.starting;
+    if (this.child) return;
     this.starting = this.open();
     try {
       await this.starting;
@@ -93,7 +93,11 @@ export class CodexAppServerClient {
     child.stderr.on("data", (chunk) => {
       this.stderr = (this.stderr + String(chunk)).slice(-4000);
     });
-    child.on("error", (error) => this.fail(error));
+    const onError = (error: Error) => {
+      if (this.child === child) this.fail(error);
+    };
+    child.on("error", onError);
+    child.stdin.on("error", onError);
     child.on("exit", (code) => {
       if (this.child !== child) return;
       this.fail(

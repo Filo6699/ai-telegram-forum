@@ -11,8 +11,13 @@ import type { AgentInput, AgentSession, AgentSessionOptions, AgentSettings, Agen
 import { zeroUsage, type Usage } from "../../sessions/usage.ts";
 import { clearPermissions } from "../../telegram/permission.ts";
 import { CodexResponseUsage, type CodexTokenUsage } from "./token-usage.ts";
+import { rememberCodexRolloutPath } from "./session-usage.ts";
 import { isCapacityFailure } from "../../sessions/capacity-retry.ts";
 import { isQuotaFailure, QUOTA_CONTINUATION } from "../../sessions/quota-retry.ts";
+
+interface OpenedThread {
+  thread: { id: string; path?: string | null };
+}
 
 export class CodexAgentSession implements AgentSession {
   private pending: CodexInput[] = [];
@@ -20,6 +25,8 @@ export class CodexAgentSession implements AgentSession {
   private parentId: string | null = null;
   private opening: Promise<string> | null = null;
   private activeTurnId: string | null = null;
+  private steerTurnId: string | null = null;
+  private steering: Promise<void> | null = null;
   private running = false;
   private closed = false;
   private turnActive = false;
@@ -46,6 +53,13 @@ export class CodexAgentSession implements AgentSession {
       cfg.permissionTimeoutMs,
       (input) => this.deliverAnswer(input),
     );
+    this.server.onNotification((event) => {
+      if (event.method !== "client/closed") return;
+      this.questions.close();
+      this.parentId = null;
+      this.activeTurnId = null;
+      this.steerTurnId = null;
+    });
   }
 
   get controlQuery(): Query | null {
@@ -53,11 +67,13 @@ export class CodexAgentSession implements AgentSession {
   }
 
   async send(input: AgentInput): Promise<void> {
+    if (this.closed) return;
     this.capacityInput = null;
     this.quotaInput = null;
     this.inputVersion++;
     this.pending.push(input);
     if (!this.running) void this.run();
+    else this.steerPending();
   }
 
   async retryCapacity(): Promise<boolean> {
@@ -85,21 +101,53 @@ export class CodexAgentSession implements AgentSession {
   }
 
   private async deliverAnswer(input: AgentInput): Promise<void> {
-    const threadId = this.parentId;
-    const turnId = this.activeTurnId;
-    if (threadId && turnId) {
-      try {
-        await this.server.request("turn/steer", {
-          threadId, expectedTurnId: turnId, input: appServerInput(input),
-        });
-        return;
-      } catch (err) {
-        // Retry as queued input only for an explicit turn-transition rejection.
-        // A broken transport may have accepted the input: do not duplicate it.
-        if (!(err instanceof AppServerError) || !/no active turn|turn.*(mismatch|not.*active)|expected.*turn/i.test(err.message)) throw err;
-      }
-    }
+    await this.steering;
+    if (this.steerTurnId && !this.stopped && await this.trySteer(this.steerTurnId, input)) return;
     await this.send(input);
+  }
+
+  private async trySteer(turnId: string, input: CodexInput): Promise<boolean> {
+    const threadId = this.parentId;
+    if (!threadId || this.closed || this.steerTurnId !== turnId || this.stopped) return false;
+    try {
+      await this.server.request("turn/steer", {
+        threadId, expectedTurnId: turnId, input: appServerInput(input),
+      });
+      return true;
+    } catch (err) {
+      // These replies explicitly reject the input. Transport failures give no
+      // such guarantee, so they must never trigger a second submission.
+      if (!(err instanceof AppServerError) || err.code !== -32600 ||
+        !/^(no active turn\b|expected active turn id\b|cannot steer a (review|compact) turn\b)/i.test(err.message)) throw err;
+      if (this.steerTurnId === turnId) this.steerTurnId = null;
+      return false;
+    }
+  }
+
+  private steerPending(): void {
+    const turnId = this.steerTurnId;
+    if (!turnId || this.steering || !this.pending.length || this.stopped || this.closed) return;
+    this.steering = this.flushSteering(turnId).finally(() => {
+      this.steering = null;
+      this.steerPending();
+    });
+  }
+
+  private async flushSteering(turnId: string): Promise<void> {
+    const batch = this.pending.splice(0);
+    try {
+      if (!await this.trySteer(turnId, batchInput(batch))) this.pending.unshift(...batch);
+    } catch (err) {
+      if (this.closed) return;
+      console.warn(`[codex:${this.opts.threadId}] follow-up delivery failed:`, String(err));
+      // Keep the current turn alive even when it rejected an individual message.
+      const text = err instanceof AppServerError
+        ? "⚠️ Codex rejected your follow-up. Please send it again."
+        : "⚠️ Couldn't confirm delivery of your follow-up to Codex.";
+      void this.opts.channel.send({ text }).catch((error) => {
+        console.warn(`[codex:${this.opts.threadId}] follow-up notice failed:`, String(error));
+      });
+    }
   }
 
   async btw(input: AgentInput, onTool: (name: string) => void): Promise<AgentSideResult> {
@@ -209,12 +257,13 @@ export class CodexAgentSession implements AgentSession {
         sourceSessionId: getTopic(this.opts.threadId)?.source_session_id,
       });
       const result = this.settings.sessionId
-        ? await this.server.request<{ thread: { id: string } }>("thread/resume", {
+        ? await this.server.request<OpenedThread>("thread/resume", {
             ...common,
             threadId: this.settings.sessionId,
             excludeTurns: true,
           })
-        : await this.server.request<{ thread: { id: string } }>("thread/start", common);
+        : await this.server.request<OpenedThread>("thread/start", common);
+      rememberCodexRolloutPath(result.thread.id, result.thread.path);
       this.parentId = result.thread.id;
       this.settings.sessionId = result.thread.id;
       this.opts.hooks.session(result.thread.id);
@@ -252,15 +301,11 @@ export class CodexAgentSession implements AgentSession {
 
   private async run(): Promise<void> {
     this.running = true;
-    this.closed = false;
 
     try {
       while (!this.closed && this.pending.length) {
         const batch = this.pending.splice(0);
-        let input: CodexInput = {
-          text: batch.map((message) => message.text).filter(Boolean).join("\n\n"),
-          images: batch.flatMap((message) => message.images),
-        };
+        let input = batchInput(batch);
         const version = this.inputVersion;
         let retries = 0;
         for (;;) {
@@ -342,14 +387,11 @@ export class CodexAgentSession implements AgentSession {
       params?.threadId === threadId && (!turnId || !params.turnId || params.turnId === turnId);
     const onNotification = (event: AppServerNotification) => {
       if (event.method === "client/closed") {
-        this.questions.close();
-        this.parentId = null;
-        this.activeTurnId = null;
         reject(event.params.error);
         return;
       }
       const params = event.params;
-      if (!belongs(params)) return;
+      if (!belongs(params) || turnCompleted) return;
 
       if (event.method === "serverRequest/resolved") {
         this.questions.resolved(params.requestId);
@@ -439,8 +481,12 @@ export class CodexAgentSession implements AgentSession {
       } else if (event.method === "error" && !params.willRetry) {
         failure ??= `⚠️ ${params.error?.message ?? "Codex turn failed"}`;
       } else if (event.method === "turn/completed") {
+        if (turnId && params.turn.id !== turnId) return;
         turnCompleted = true;
-        if (threadId === this.parentId) this.activeTurnId = null;
+        if (threadId === this.parentId) {
+          this.activeTurnId = null;
+          this.steerTurnId = null;
+        }
         this.questions.cancelTurn(threadId, params.turn.id);
         const status = params.turn.status;
         void Promise.all(deliveries).then(() => {
@@ -466,6 +512,9 @@ export class CodexAgentSession implements AgentSession {
       });
       return true;
     });
+    // A disconnect can reject this promise while a start request is also
+    // outstanding. Attach a rejection handler before either event can occur.
+    void completed.catch(() => {});
     try {
       if (input) {
         const started = await this.server.request<{ turn: { id: string } }>("turn/start", {
@@ -488,16 +537,33 @@ export class CodexAgentSession implements AgentSession {
         // The response is empty; the compaction turn's id arrives with turn/started.
         await this.server.request("thread/compact/start", { threadId });
       }
-      if (!turnCompleted && threadId === this.parentId && turnId) this.activeTurnId = turnId;
+      if (!turnCompleted && threadId === this.parentId && turnId) {
+        this.activeTurnId = turnId;
+        if (input) {
+          this.steerTurnId = turnId;
+          this.steerPending();
+        }
+      }
       return await completed;
     } finally {
       off();
       offRequest();
       if (turnId) this.questions.cancelTurn(threadId, turnId);
-      if (threadId === this.parentId) this.activeTurnId = null;
+      if (options.deliverTelegram) {
+        this.activeTurnId = null;
+        this.steerTurnId = null;
+        // A rejection can put input back after turn/completed. Finish that
+        // decision before the next turn takes the queue.
+        await this.steering;
+      }
     }
   }
 }
+
+const batchInput = (batch: CodexInput[]): CodexInput => ({
+  text: batch.map((message) => message.text).filter(Boolean).join("\n\n"),
+  images: batch.flatMap((message) => message.images),
+});
 
 const appServerInput = (input: CodexInput): any[] => [
   ...(input.text.trim()

@@ -30,20 +30,29 @@ class FakeServer extends CodexAppServerClient {
   notices = new Set<(n: AppServerNotification) => void>();
   requests = new Set<(r: AppServerRequest) => boolean>();
   steerError: Error | null = null;
+  beforeStart?: () => Promise<void>;
+  beforeSteer?: () => Promise<void>;
   beforeSteerError?: () => void;
   nextTurn = 1;
   override async request<T>(method: string, params?: any): Promise<T> {
     this.calls.push({ method, params });
     if (method === "thread/start" || method === "thread/resume") return { thread: { id: params.threadId ?? "native" } } as T;
     if (method === "turn/start") {
+      if (this.beforeStart) await this.beforeStart();
       const id = `turn-${this.nextTurn++}`;
       this.emit("turn/started", { threadId: params.threadId, turn: { id } });
       return { turn: { id } } as T;
     }
-    if (method === "turn/steer" && this.steerError) {
-      this.beforeSteerError?.();
-      throw this.steerError;
+    if (method === "turn/steer") {
+      if (this.beforeSteer) await this.beforeSteer();
+      if (this.steerError) {
+        this.beforeSteerError?.();
+        throw this.steerError;
+      }
     }
+    if (method === "thread/compact/start") this.emit("turn/started", {
+      threadId: params.threadId, turn: { id: "compact" },
+    });
     if (method === "turn/interrupt") this.complete(params.threadId, params.turnId, "interrupted");
     return {} as T;
   }
@@ -67,6 +76,106 @@ class FakeServer extends CodexAppServerClient {
     this.requests.clear();
   }
 }
+
+test("follow-ups sent during startup and a live turn reach the same Codex turn in order", async (t) => {
+  const h = harness();
+  t.after(() => h.session.close());
+  let start!: () => void;
+  const opening = new Promise<void>((resolve) => { start = resolve; });
+  h.server.beforeStart = () => opening;
+  await h.session.send({ text: "start work", images: [] });
+  await until(() => h.server.calls.some((c) => c.method === "turn/start"));
+  await h.session.send({ text: "first follow-up", images: [] });
+  await h.session.send({ text: "second follow-up", images: [{ path: "/tmp/image.png", mediaType: "image/png", data: "" }] });
+  start();
+  await until(() => h.server.calls.some((c) => c.method === "turn/steer"));
+  await h.session.send({ text: "third follow-up", images: [] });
+  await until(() => h.server.calls.filter((c) => c.method === "turn/steer").length === 2);
+  const steers = h.server.calls.filter((c) => c.method === "turn/steer").map((c) => c.params);
+  assert.deepEqual(steers.map((c) => [c.threadId, c.expectedTurnId]), [
+    [h.sessionId, "turn-1"], [h.sessionId, "turn-1"],
+  ]);
+  assert.deepEqual(steers.map((c) => c.input), [[
+    { type: "text", text: "first follow-up\n\nsecond follow-up", text_elements: [] },
+    { type: "localImage", path: "/tmp/image.png" },
+  ], [{ type: "text", text: "third follow-up", text_elements: [] }]]);
+  h.server.complete(h.sessionId);
+  await until(() => h.results.length === 1);
+  assert.equal(h.server.calls.filter((c) => c.method === "turn/start").length, 1);
+});
+
+test("turn completion waits for steer rejection and submits the queued messages once in order", async (t) => {
+  const h = harness();
+  t.after(() => h.session.close());
+  let rejectSteer!: () => void;
+  const steering = new Promise<void>((resolve) => { rejectSteer = resolve; });
+  h.server.beforeSteer = () => steering;
+  h.server.steerError = new AppServerError("no active turn to steer", -32600);
+  await h.session.send({ text: "start work", images: [] });
+  await until(() => h.server.calls.some((c) => c.method === "turn/start"));
+  await h.session.send({ text: "first follow-up", images: [] });
+  await until(() => h.server.calls.some((c) => c.method === "turn/steer"));
+  h.server.complete(h.sessionId);
+  await h.session.send({ text: "second follow-up", images: [] });
+  await tick();
+  assert.equal(h.server.calls.filter((c) => c.method === "turn/start").length, 1);
+  rejectSteer();
+  await until(() => h.server.calls.filter((c) => c.method === "turn/start").length === 2);
+  assert.equal(h.server.calls.at(-1)?.params.input[0].text, "first follow-up\n\nsecond follow-up");
+  assert.equal(h.server.calls.filter((c) => c.method === "turn/steer").length, 1);
+  h.server.complete(h.sessionId, "turn-2");
+  await until(() => h.results.length === 2);
+});
+
+test("normal input waits for a standalone compaction and does not steer it", async (t) => {
+  const h = harness();
+  t.after(() => h.session.close());
+  assert.equal(await h.session.compact(), true);
+  await until(() => h.server.calls.some((c) => c.method === "thread/compact/start"));
+  await h.session.send({ text: "after compact", images: [] });
+  assert.equal(h.server.calls.some((c) => c.method === "turn/steer" || c.method === "turn/start"), false);
+  h.server.complete(h.sessionId, "compact");
+  await until(() => h.server.calls.some((c) => c.method === "turn/start"));
+  assert.equal(h.server.calls.at(-1)?.params.input[0].text, "after compact");
+  h.server.complete(h.sessionId);
+  await until(() => h.results.length === 2);
+});
+
+test("an ambiguous steer failure is reported without replaying ordinary input", async (t) => {
+  const h = harness();
+  t.after(() => h.session.close());
+  const notices: string[] = [];
+  h.opts.channel.send = async (args) => {
+    notices.push(args.text!);
+    return { content: [{ type: "text", text: "sent" }] };
+  };
+  h.server.steerError = new Error("connection closed after write");
+  await h.session.send({ text: "start work", images: [] });
+  await until(() => h.server.calls.some((c) => c.method === "turn/start"));
+  await h.session.send({ text: "follow-up", images: [] });
+  await until(() => notices.length === 1);
+  assert.match(notices[0]!, /Couldn't confirm delivery/);
+  h.server.complete(h.sessionId);
+  await until(() => h.results.length === 1);
+  assert.equal(h.server.calls.filter((c) => c.method === "turn/start").length, 1);
+});
+
+test("an app-server exit between turns resumes the same Codex thread", async (t) => {
+  const h = harness();
+  t.after(() => h.session.close());
+  await h.session.send({ text: "start work", images: [] });
+  await until(() => h.server.calls.some((c) => c.method === "turn/start"));
+  h.server.complete(h.sessionId);
+  await until(() => h.results.length === 1);
+  h.server.emit("client/closed", { error: new Error("app-server exited while idle") });
+  await h.session.send({ text: "next turn", images: [] });
+  await until(() => h.server.calls.filter((c) => c.method === "turn/start").length === 2);
+  assert.deepEqual(h.server.calls.filter((c) => c.method === "thread/resume").map((c) => c.params.threadId),
+    [h.sessionId, h.sessionId]);
+  assert.equal(h.server.calls.some((c) => c.method === "thread/start"), false);
+  h.server.complete(h.sessionId, "turn-2");
+  await until(() => h.results.length === 2);
+});
 
 let nextTopic = 5000;
 function harness() {

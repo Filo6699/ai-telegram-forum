@@ -36,6 +36,7 @@ const appServerConfig = (opts: {
   sourceSessionId?: string | null;
 }) => ({
   developer_instructions: codexTelegramInstructions(opts.sourceSessionId),
+  ...(cfg.codexContextWindow === undefined ? {} : { model_context_window: cfg.codexContextWindow }),
   ...(opts.effort ? { model_reasoning_effort: opts.effort } : {}),
   ...(opts.serviceTier ? { service_tier: opts.serviceTier } : {}),
   mcp_servers: {
