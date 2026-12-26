@@ -31,7 +31,7 @@ const MIME: Record<string, string> = {
 export async function transcribe(
   settings: TranscriptionSettings,
   path: string,
-  timeoutMs = 30_000,
+  timeoutMs = 120_000,
 ): Promise<string> {
   const ext = extname(path).slice(1).toLowerCase();
   // Telegram stores voice notes as `.oga`. The bytes are plain Ogg Opus, but
