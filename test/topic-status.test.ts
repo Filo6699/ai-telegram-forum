@@ -5,6 +5,13 @@ import {
   markAsked, markHeard, promptClosed, promptOpened, retitle, setPhase, startTopicStatus,
 } from "../src/telegram/topic-status.ts";
 
+test.before(() => {
+  // The bot normally keeps the event loop alive while its unref'ed topic
+  // timers settle. This test process has no Telegram polling loop.
+  const keepAlive = setInterval(() => {}, 10_000);
+  test.after(() => clearInterval(keepAlive));
+});
+
 const names: string[] = [];
 const api = {
   async editForumTopic(_chat: number, _thread: number, other: { name: string }) {
