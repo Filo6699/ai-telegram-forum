@@ -8,6 +8,8 @@ import {
   upgradeLegacyPresets,
   type Preset,
 } from "../src/config/presets.ts";
+import { parseEffort, effortGroup } from "../src/config/effort.ts";
+import { resolveLaunchRequest } from "../src/sessions/launch-request.ts";
 import { parseSettings } from "../src/config/settings.ts";
 import { launchPicker, modelPicker } from "../src/telegram/presets.ts";
 
@@ -160,5 +162,23 @@ test("/model in the launcher lists every preset, since a preset picks the agent"
     assert.deepEqual(labels.slice(0, 4), ["✳️ Opus", "💠 Quick", "💠 Decent", "🌐 Free"]);
     assert.equal(picker.group.initial, "preset:0");
     assert.deepEqual(picker.selected("preset:1"), { kind: "preset", preset: presets[1] });
+  });
+});
+
+test("Codex Ultra survives preset and explicit launches without changing other providers", () => {
+  const model = "gpt-6.3-astra";
+  const presets = parsePresets({
+    Max: { provider: "codex", model, effort: "max" },
+    Ultra: { provider: "codex", model, effort: "ultra" },
+  });
+  assert.equal(parseSettings({ CODEX_EFFORT: "ultra" }).CODEX_EFFORT, "ultra");
+  assert.ok(effortGroup(null, ".", "codex").options.some(x => x.value === "ultra"));
+  assert.equal(parseEffort("ultra", "claude"), undefined);
+  assert.equal(parseEffort("ultra", "antigravity"), undefined);
+  withPresets(presets, "Max", () => {
+    const launch = (settings: object) => resolveLaunchRequest({ prompt: "test", ...settings }).choice;
+    assert.equal(launch({preset: "Max"}).settings.effort, "max");
+    assert.equal(launch({preset: "Ultra"}).settings.effort, "ultra");
+    assert.equal(launch({provider: "codex", model, effort: "ultra"}).settings.effort, "ultra");
   });
 });

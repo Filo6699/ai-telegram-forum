@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { cfg } from "./env.ts";
+import { CODEX_EFFORTS } from "./presets.ts";
 import type { PickGroup, PickValue } from "../telegram/picker.ts";
 import type { Provider } from "./provider.ts";
 
@@ -18,18 +19,10 @@ export type EffortLevel =
 export type Effort = EffortLevel | null;
 
 const CLAUDE_LEVELS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
-const CODEX_LEVELS: EffortLevel[] = [
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-];
 /** Antigravity's ACP "Thinking Level" values. */
 const ANTIGRAVITY_LEVELS: EffortLevel[] = ["low", "medium", "high", "xhigh"];
-const levelsFor = (provider: Provider): EffortLevel[] =>
-  provider === "codex" ? CODEX_LEVELS : provider === "antigravity" ? ANTIGRAVITY_LEVELS : CLAUDE_LEVELS;
+const levelsFor = (provider: Provider): readonly EffortLevel[] =>
+  provider === "codex" ? CODEX_EFFORTS : provider === "antigravity" ? ANTIGRAVITY_LEVELS : CLAUDE_LEVELS;
 
 /** What the SDK documents as the effort a model runs on when nothing sets one. */
 const CLAUDE_BUILT_IN_DEFAULT: EffortLevel = "high";
@@ -89,7 +82,7 @@ export const effortLabel = (e: Effort, fallback?: EffortLevel): string =>
 export function parseEffort(raw: string, provider: Provider = "claude"): Effort | undefined {
   const v = raw.trim().toLowerCase();
   if (v === "default" || v === "reset" || v === "-") return null;
-  return (levelsFor(provider) as string[]).includes(v) ? (v as EffortLevel) : undefined;
+  return (levelsFor(provider) as readonly string[]).includes(v) ? (v as EffortLevel) : undefined;
 }
 
 /** A picked button back into an effort — the keyboard only carries real levels. */
@@ -101,7 +94,7 @@ export const effortUsage = (provider: Provider): string =>
   `⚠️ unknown effort. Use one of: ${levelsFor(provider).join(", ")}, default.`;
 
 /**
- * The five levels, tick on the one in force. Nothing picked yet means the
+ * The supported levels, tick on the one in force. Nothing picked yet means the
  * session runs on the level Claude resolves for `cwd`, so that is what the tick
  * sits on — the default is a level, not an extra button.
  */

@@ -29,10 +29,10 @@ export const NO_SETTINGS: ModelSettings = {
 };
 
 const CLAUDE_EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
-const CODEX_EFFORTS: EffortLevel[] = ["minimal", "low", "medium", "high", "xhigh", "max"];
+export const CODEX_EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"] as const;
 const ANTIGRAVITY_EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh"];
 
-function parseEffortField(item: Record<string, unknown>, where: string, levels: EffortLevel[]): EffortLevel {
+function parseEffortField(item: Record<string, unknown>, where: string, levels: readonly EffortLevel[]): EffortLevel {
   const raw = typeof item.effort === "string" ? item.effort.trim().toLowerCase() : "";
   // "light" is a convenient name for what both CLIs call "low".
   const effort = (raw === "light" ? "low" : raw) as EffortLevel;

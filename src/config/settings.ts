@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { rejectLegacyPresets } from "./presets.ts";
+import { CODEX_EFFORTS, rejectLegacyPresets } from "./presets.ts";
 
 const text = z.string().trim().min(1);
 const positive = z.number().finite().positive();
@@ -23,7 +23,7 @@ export const settingsSchema = z.strictObject({
   // `agy` itself is (Google account, Gemini API key or Agent Platform).
   ANTIGRAVITY_COMMAND: text.default("agy"),
   ANTIGRAVITY_MODEL: text.default("gemini-4-hydrogen"),
-  CODEX_EFFORT: z.enum(["minimal", "low", "medium", "high", "xhigh", "max"]).optional(),
+  CODEX_EFFORT: z.enum(CODEX_EFFORTS).optional(),
   OPENROUTER_MODEL: text.default("openrouter/free"),
   OPENROUTER_HISTORY_PATH: text.default("./data/openrouter-sessions"),
   OPENROUTER_MAX_STEPS: positive.int().default(24),

@@ -30,7 +30,7 @@ Codex preset. Labels must be unique, ignoring case.
 Fields per provider:
 
 - `claude`: `model` (a `claude-…` id) and `effort` (`low` to `max`).
-- `codex`: `model`, `effort` (`minimal` to `max`, `light` = `low`), and
+- `codex`: `model`, `effort` (`minimal` to `ultra` on supported models, `light` = `low`), and
   `serviceTier` (`default` or `fast`; `"fast": true` works too).
 - `antigravity`: `model` (an id from `agy models` without the thinking suffix,
   such as `gemini-4-hydrogen`) and `effort` (`low`, `medium`, `high`, `xhigh`,
