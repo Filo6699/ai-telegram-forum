@@ -54,6 +54,11 @@ but nothing is posted to Telegram, the Telegram topic stays open and its title
 keeps its mark (the owner has already moved on). The transcript stays; writing
 in the topic again resumes the session.
 
+`{"thread_id": 1234, "action": "stop", "from": "Оракул"}` interrupts the running
+turn, like `/stop` in the topic. The history stays, and so does input queued for
+later. With no turn running, the file moves to `failed/` with `nothing running`;
+a failed stop is never retried, because it could hit a later turn.
+
 ## Answer "status?" without the agent
 
 Asking a busy agent how far it is costs a turn over its whole context, and the

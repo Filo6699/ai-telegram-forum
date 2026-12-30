@@ -1041,6 +1041,9 @@ async function reopenIfClosed(t: Topic): Promise<void> {
   setStatus(t.thread_id, "active");
 }
 
+/** How long a queued stop waits for the agent to confirm it. */
+const STOP_TIMEOUT_MS = 5_000;
+
 /**
  * A message typed on this machine (`startMessageQueue`): a copy goes to the
  * topic first, so Telegram keeps the whole conversation, then the session gets
@@ -1050,7 +1053,7 @@ async function deliverQueued(request: MessageRequest): Promise<void> {
   const { thread_id: thread, from } = request;
   const t = getTopic(thread);
   if (!t || isLauncher(thread)) throw new RejectedMessage(`no session topic ${thread}`);
-  if (!("text" in request)) return closeQueued(t, from);
+  if (!("text" in request)) return request.action === "stop" ? stopQueued(t, from) : closeQueued(t, from);
   const { text } = request;
   await inTopicOrder(`${cfg.chatId}:${thread}`, async () => {
     await reopenIfClosed(t);
@@ -1076,6 +1079,32 @@ async function closeQueued(t: Topic, from: string | undefined): Promise<void> {
     setStatus(t.thread_id, "closed");
     console.log(`[close] ${t.thread_id} closed quietly by ${from ?? "local"}`);
   });
+}
+
+/**
+ * `action: "stop"` from the message queue: `/stop` pressed in a local program.
+ * Like the Cancel button it skips the topic's message order, so a slow message
+ * can't hold it up. Every failure is a rejection, never a retry: a stop that
+ * ran later would hit another turn. The time limit keeps an agent that doesn't
+ * answer from blocking the queue for every other topic.
+ */
+async function stopQueued(t: Topic, from: string | undefined): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  let stopped: boolean;
+  try {
+    stopped = await Promise.race([
+      liveSession(t.thread_id)?.interrupt() ?? false,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("the agent didn't answer")), STOP_TIMEOUT_MS);
+      }),
+    ]);
+  } catch (err) {
+    throw new RejectedMessage(`couldn't stop it: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!stopped) throw new RejectedMessage("nothing running");
+  console.log(`[stop] ${t.thread_id} stopped by ${from ?? "local"}`);
 }
 
 /**

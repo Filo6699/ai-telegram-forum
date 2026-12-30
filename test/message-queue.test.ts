@@ -15,9 +15,10 @@ test("a queued message without a topic, text or with unknown fields is rejected"
   assert.throws(() => parseMessageRequest({ thread_id: 3, text: "hi", images: [] }));
 });
 
-test("a close request names its topic and nothing to say", () => {
+test("a close or stop request names its topic and nothing to say", () => {
   assert.deepEqual(parseMessageRequest({ thread_id: 42, action: "close", from: "Оракул" }),
     { thread_id: 42, action: "close", from: "Оракул" });
+  assert.deepEqual(parseMessageRequest({ thread_id: 42, action: "stop" }), { thread_id: 42, action: "stop" });
   assert.throws(() => parseMessageRequest({ thread_id: 42, action: "delete" }));
   assert.throws(() => parseMessageRequest({ thread_id: 42, action: "close", text: "hi" }));
 });

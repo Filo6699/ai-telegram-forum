@@ -26,7 +26,7 @@ same code as a launcher message, without the picker.
 The message queue uses the same file protocol for text typed into an existing
 topic on this machine; `deliverQueued` posts a copy to the topic and hands it to
 the session through the topic's message order; `action: "close"` ends the session and marks the topic closed quietly,
-without a Telegram message or a title change (`closeQueued`).
+without a Telegram message or a title change (`closeQueued`); `action: "stop"` interrupts the running turn (`stopQueued`).
 
 ## Responsibilities
 
