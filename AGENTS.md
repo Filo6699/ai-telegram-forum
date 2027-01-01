@@ -31,6 +31,8 @@ for dependency boundaries and where new features belong.
 npm start          # run
 npm run dev        # watch mode
 npm run typecheck  # tsc --noEmit — must be clean before you commit
+npm test           # all tests, in-memory database
+node --test --import tsx --import ./test/setup-env.ts test/<name>.test.ts  # one file; db.ts refuses a real DB without the setup
 
 npm run install-command          # install /telegramify for Claude and $telegramify for Codex
 npm run telegramify -- --dry-run # adopt the current terminal session into a topic

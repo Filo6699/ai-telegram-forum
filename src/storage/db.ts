@@ -4,6 +4,7 @@ import { progressLevels, type Progress, type Toolcalls } from "../telegram/activ
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { cfg } from "../config/env.ts";
+import { assertTestDatabase } from "./test-guard.ts";
 import type { Effort } from "../config/effort.ts";
 import type { Model } from "../config/model.ts";
 import type { ServiceTier } from "../config/service-tier.ts";
@@ -48,6 +49,9 @@ export interface Topic {
   cost_known: number;
 }
 
+// Before anything touches the disk: a test started without test/setup-env.ts
+// would otherwise open the bot's real database.
+assertTestDatabase(cfg.dbPath);
 mkdirSync(dirname(cfg.dbPath), { recursive: true });
 
 const db = new DatabaseSync(cfg.dbPath);
